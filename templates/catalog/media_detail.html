@@ -1,0 +1,58 @@
+{% extends 'base.html' %}
+
+{% block title %}{{ media.title }} - Tomb{% endblock %}
+
+{% block content %}
+<div class="max-w-4xl mx-auto">
+    <div class="bg-white p-6 rounded-lg shadow">
+        <div class="flex justify-between items-start mb-4">
+            <div>
+                <h1 class="text-3xl font-bold">{{ media.title }}</h1>
+                {% if media.original_title %}
+                    <p class="text-gray-600">Original: {{ media.original_title }}</p>
+                {% endif %}
+                <span class="inline-block bg-blue-100 text-blue-800 px-3 py-1 rounded-full text-sm mt-2">{{ media.get_media_type_display }}</span>
+            </div>
+            <div class="flex gap-2">
+                <a href="{% url 'catalog:edit' media.pk %}" class="bg-gray-600 text-white px-4 py-2 rounded hover:bg-gray-700">Bearbeiten</a>
+                <a href="{% url 'catalog:delete' media.pk %}" class="bg-red-600 text-white px-4 py-2 rounded hover:bg-red-700">Löschen</a>
+            </div>
+        </div>
+        {% if media.description %}
+        <div class="mb-4">
+            <h2 class="text-xl font-bold mb-2">Beschreibung</h2>
+            <p class="text-gray-700">{{ media.description }}</p>
+        </div>
+        {% endif %}
+        {% if media.franchise %}
+        <div class="mb-4">
+            <h2 class="text-xl font-bold mb-2">Franchise/Universum</h2>
+            <p class="text-gray-700">{{ media.franchise }}</p>
+        </div>
+        {% endif %}
+        {% if media.rpg_detail %}
+        <div class="mb-4 p-4 bg-purple-50 rounded">
+            <h2 class="text-xl font-bold mb-2">Rollenspiel-Details</h2>
+            <p><strong>System:</strong> {{ media.rpg_detail.system }}</p>
+            {% if media.rpg_detail.edition %}<p><strong>Edition:</strong> {{ media.rpg_detail.edition }}</p>{% endif %}
+            {% if media.rpg_detail.category %}<p><strong>Kategorie:</strong> {{ media.rpg_detail.category }}</p>{% endif %}
+        </div>
+        {% endif %}
+        {% if media.book_detail %}
+        <div class="mb-4 p-4 bg-green-50 rounded">
+            <h2 class="text-xl font-bold mb-2">Buch-Details</h2>
+            <p><strong>Autor:</strong> {{ media.book_detail.author }}</p>
+            {% if media.book_detail.isbn %}<p><strong>ISBN:</strong> {{ media.book_detail.isbn }}</p>{% endif %}
+            {% if media.book_detail.pages %}<p><strong>Seiten:</strong> {{ media.book_detail.pages }}</p>{% endif %}
+            {% if media.book_detail.read_date %}<p><strong>Gelesen am:</strong> {{ media.book_detail.read_date }}</p>{% endif %}
+            {% if media.book_detail.rating %}<p><strong>Bewertung:</strong> {{ media.book_detail.rating }}/10</p>{% endif %}
+        </div>
+        {% endif %}
+        <div class="flex gap-2 mt-6">
+            <a href="{% url 'catalog:usage_add' media.pk %}" class="bg-purple-600 text-white px-4 py-2 rounded hover:bg-purple-700">Nutzung hinzufügen</a>
+            <a href="{% url 'catalog:loan_add' media.pk %}" class="bg-orange-600 text-white px-4 py-2 rounded hover:bg-orange-700">Verleihen</a>
+            <a href="{% url 'catalog:list' %}" class="bg-gray-600 text-white px-4 py-2 rounded hover:bg-gray-700">Zurück zur Liste</a>
+        </div>
+    </div>
+</div>
+{% endblock %}

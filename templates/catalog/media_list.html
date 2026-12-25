@@ -1,0 +1,25 @@
+{% extends 'base.html' %}
+
+{% block title %}Medien - Tomb{% endblock %}
+
+{% block content %}
+<div class="mb-6">
+    <h1 class="text-3xl font-bold mb-4">Meine Medien</h1>
+    <div class="bg-white p-4 rounded-lg shadow mb-4">
+        <form method="get" class="flex gap-4">
+            <input type="text" name="search" placeholder="Suche..." value="{{ current_search }}" class="flex-1 px-3 py-2 border rounded">
+            <select name="type" class="px-3 py-2 border rounded">
+                <option value="">Alle Typen</option>
+                {% for value, label in media_types %}
+                    <option value="{{ value }}" {% if current_type == value %}selected{% endif %}>{{ label }}</option>
+                {% endfor %}
+            </select>
+            <button type="submit" class="bg-blue-600 text-white px-4 py-2 rounded hover:bg-blue-700">Filtern</button>
+            <a href="{% url 'catalog:create' %}" class="bg-green-600 text-white px-4 py-2 rounded hover:bg-green-700">+ Neues Medium</a>
+        </form>
+    </div>
+</div>
+<div id="media-list">
+    {% include 'catalog/_media_list.html' %}
+</div>
+{% endblock %}
