@@ -1,18 +1,22 @@
 from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib.auth.decorators import login_required
 from django.contrib import messages
-from .models import Media, MediaType, RPCDetail, BookDetail, MediaUsage, MediaLoan
-from .forms import MediaForm, RPCDetailForm, BookDetailForm, MediaUsageForm, MediaLoanForm
+from .models import Media, MediaType, MediaItem, Genre, RPCDetail, BookDetail, MediaUsage, MediaLoan
+from .forms import MediaForm, MediaItemForm, RPCDetailForm, BookDetailForm, MediaUsageForm, MediaLoanForm
 
 
 @login_required
 def media_list(request):
     """Liste aller Medien"""
-    media_items = Media.objects.filter(owner=request.user).select_related('rpg_detail', 'book_detail')
+    media_items = Media.objects.filter(owner=request.user).prefetch_related('genres', 'items').select_related('rpg_detail', 'book_detail')
     
     media_type = request.GET.get('type')
     if media_type:
         media_items = media_items.filter(media_type=media_type)
+    
+    genre = request.GET.get('genre')
+    if genre:
+        media_items = media_items.filter(genres__id=genre)
     
     search = request.GET.get('search')
     if search:
@@ -21,7 +25,9 @@ def media_list(request):
     context = {
         'media_items': media_items,
         'media_types': MediaType.choices,
+        'genres': Genre.objects.all(),
         'current_type': media_type,
+        'current_genre': genre,
         'current_search': search,
     }
     
@@ -35,7 +41,8 @@ def media_list(request):
 def media_detail(request, pk):
     """Detailansicht eines Mediums"""
     media = get_object_or_404(Media, pk=pk, owner=request.user)
-    return render(request, 'catalog/media_detail.html', {'media': media})
+    items = media.items.filter(parent_item__isnull=True).prefetch_related('contents')
+    return render(request, 'catalog/media_detail.html', {'media': media, 'items': items})
 
 
 @login_required
@@ -50,34 +57,32 @@ def media_create(request):
         rpg_form = RPCDetailForm(request.POST)
         book_form = BookDetailForm(request.POST)
         
-        # Erst Hauptformular validieren
         if form.is_valid():
             media_type = form.cleaned_data['media_type']
             
-            # Prüfe ob Detail-Formulare für den Typ gültig sind
             detail_valid = True
             if media_type == MediaType.RPG:
                 detail_valid = rpg_form.is_valid()
-            elif media_type in [MediaType.BOOK, MediaType.ROMAN]:
+            elif media_type in [MediaType.BUCH, MediaType.EBOOK, MediaType.HOERBUCH]:
                 detail_valid = book_form.is_valid()
             
             if detail_valid:
                 media = form.save(commit=False)
                 media.owner = request.user
                 media.save()
+                form.save_m2m()  # Genres speichern
                 
-                # Spezifische Details speichern
                 if media_type == MediaType.RPG:
                     rpg_detail = rpg_form.save(commit=False)
                     rpg_detail.media = media
                     rpg_detail.save()
-                elif media_type in [MediaType.BOOK, MediaType.ROMAN]:
+                elif media_type in [MediaType.BUCH, MediaType.EBOOK, MediaType.HOERBUCH]:
                     book_detail = book_form.save(commit=False)
                     book_detail.media = media
                     book_detail.save()
                 
                 messages.success(request, 'Medium wurde angelegt.')
-                return redirect('catalog:list')
+                return redirect('catalog:detail', pk=media.pk)
     
     return render(request, 'catalog/media_form.html', {
         'form': form,
@@ -92,7 +97,6 @@ def media_edit(request, pk):
     """Medium bearbeiten"""
     media = get_object_or_404(Media, pk=pk, owner=request.user)
     
-    # Vorhandene Details laden
     rpg_detail = getattr(media, 'rpg_detail', None)
     book_detail = getattr(media, 'book_detail', None)
     
@@ -107,13 +111,12 @@ def media_edit(request, pk):
             detail_valid = True
             if media_type == MediaType.RPG:
                 detail_valid = rpg_form.is_valid()
-            elif media_type in [MediaType.BOOK, MediaType.ROMAN]:
+            elif media_type in [MediaType.BUCH, MediaType.EBOOK, MediaType.HOERBUCH]:
                 detail_valid = book_form.is_valid()
             
             if detail_valid:
                 form.save()
                 
-                # Details aktualisieren oder erstellen
                 if media_type == MediaType.RPG:
                     if rpg_detail:
                         rpg_form.save()
@@ -121,21 +124,18 @@ def media_edit(request, pk):
                         rd = rpg_form.save(commit=False)
                         rd.media = media
                         rd.save()
-                    # Alte Book-Details löschen falls Typ geändert
                     if book_detail:
                         book_detail.delete()
-                elif media_type in [MediaType.BOOK, MediaType.ROMAN]:
+                elif media_type in [MediaType.BUCH, MediaType.EBOOK, MediaType.HOERBUCH]:
                     if book_detail:
                         book_form.save()
                     else:
                         bd = book_form.save(commit=False)
                         bd.media = media
                         bd.save()
-                    # Alte RPG-Details löschen falls Typ geändert
                     if rpg_detail:
                         rpg_detail.delete()
                 else:
-                    # Andere Typen: alte Details löschen
                     if rpg_detail:
                         rpg_detail.delete()
                     if book_detail:
@@ -168,6 +168,57 @@ def media_delete(request, pk):
         return redirect('catalog:list')
     
     return render(request, 'catalog/media_confirm_delete.html', {'media': media})
+
+
+@login_required
+def item_create(request, pk):
+    """Item zu Medium hinzufügen"""
+    media = get_object_or_404(Media, pk=pk, owner=request.user)
+    
+    if request.method == 'POST':
+        form = MediaItemForm(request.POST, media=media)
+        if form.is_valid():
+            item = form.save(commit=False)
+            item.media = media
+            item.save()
+            messages.success(request, 'Item wurde hinzugefügt.')
+            return redirect('catalog:detail', pk=media.pk)
+    else:
+        form = MediaItemForm(media=media)
+    
+    return render(request, 'catalog/item_form.html', {'form': form, 'media': media})
+
+
+@login_required
+def item_edit(request, pk, item_pk):
+    """Item bearbeiten"""
+    media = get_object_or_404(Media, pk=pk, owner=request.user)
+    item = get_object_or_404(MediaItem, pk=item_pk, media=media)
+    
+    if request.method == 'POST':
+        form = MediaItemForm(request.POST, instance=item, media=media)
+        if form.is_valid():
+            form.save()
+            messages.success(request, 'Item wurde aktualisiert.')
+            return redirect('catalog:detail', pk=media.pk)
+    else:
+        form = MediaItemForm(instance=item, media=media)
+    
+    return render(request, 'catalog/item_form.html', {'form': form, 'media': media, 'item': item})
+
+
+@login_required
+def item_delete(request, pk, item_pk):
+    """Item löschen"""
+    media = get_object_or_404(Media, pk=pk, owner=request.user)
+    item = get_object_or_404(MediaItem, pk=item_pk, media=media)
+    
+    if request.method == 'POST':
+        item.delete()
+        messages.success(request, 'Item wurde gelöscht.')
+        return redirect('catalog:detail', pk=media.pk)
+    
+    return render(request, 'catalog/item_confirm_delete.html', {'media': media, 'item': item})
 
 
 @login_required
