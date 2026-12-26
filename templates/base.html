@@ -13,7 +13,10 @@
     <nav class="bg-blue-600 text-white p-4">
         <div class="container mx-auto flex justify-between items-center">
             <a href="{% url 'catalog:list' %}" class="text-xl font-bold">TOMB</a>
-            <div>
+            <div class="flex items-center gap-4">
+                {% if user.is_authenticated %}
+                    <a href="{% url 'catalog:external_search' %}" class="hover:underline">Externe Suche</a>
+                {% endif %}
                 {% if user.is_authenticated %}
                     <span class="mr-4">{{ user.username }}</span>
                     <form method="post" action="{% url 'logout' %}" class="inline">
