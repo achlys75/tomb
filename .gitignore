@@ -58,3 +58,6 @@ media/
 secret.txt
 *.key
 *.pem
+
+# Runtime
+*.pid
