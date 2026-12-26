@@ -3,12 +3,37 @@ from django.contrib.auth.models import User
 
 
 class MediaType(models.TextChoices):
-    RPG = 'rpg', 'Rollenspiel'
-    BOOK = 'book', 'Buch'
-    ROMAN = 'roman', 'Roman'
+    """Medienart (was ist es grundlegend?)"""
+    BUCH = 'buch', 'Buch'
+    HOERBUCH = 'hoerbuch', 'Hörbuch'
+    EBOOK = 'ebook', 'E-Book'
     FILM = 'film', 'Film'
+    SERIE = 'serie', 'Serie'
     MUSIK = 'musik', 'Musik'
+    RPG = 'rpg', 'Pen-and-Paper-Rollenspiel'
     BRETTSPIEL = 'brettspiel', 'Brettspiel'
+    VIDEOSPIEL = 'videospiel', 'Videospiel'
+
+
+class Genre(models.Model):
+    """Gattung/Genre (Many-to-Many zu Media)"""
+    name = models.CharField(max_length=100, unique=True, verbose_name='Name')
+    parent = models.ForeignKey('self', null=True, blank=True, 
+                               on_delete=models.SET_NULL, 
+                               related_name='subgenres',
+                               verbose_name='Hauptgenre')
+    media_types = models.ManyToManyField(MediaType, blank=True,
+                                          verbose_name='Gilt für Medientypen')
+    
+    class Meta:
+        ordering = ['name']
+        verbose_name = 'Genre'
+        verbose_name_plural = 'Genres'
+    
+    def __str__(self):
+        if self.parent:
+            return f"{self.parent.name} → {self.name}"
+        return self.name
 
 
 class Media(models.Model):
@@ -16,6 +41,7 @@ class Media(models.Model):
     title = models.CharField(max_length=255, verbose_name='Titel')
     original_title = models.CharField(max_length=255, blank=True, verbose_name='Originaltitel')
     media_type = models.CharField(max_length=20, choices=MediaType.choices, verbose_name='Medientyp')
+    genres = models.ManyToManyField(Genre, blank=True, related_name='media', verbose_name='Genres')
     description = models.TextField(blank=True, verbose_name='Beschreibung')
     franchise = models.CharField(max_length=255, blank=True, verbose_name='Franchise/Universum')
     owner = models.ForeignKey(User, on_delete=models.CASCADE, related_name='media', verbose_name='Besitzer')
@@ -35,6 +61,44 @@ class Media(models.Model):
     
     def __str__(self):
         return f"{self.title} ({self.get_media_type_display()})"
+
+
+class MediaItem(models.Model):
+    """Physische/digitale Manifestation eines Mediums (Buch, Box, PDF, etc.)"""
+    class ItemType(models.TextChoices):
+        BUCH = 'buch', 'Buch'
+        BOX = 'box', 'Box Set'
+        PDF = 'pdf', 'PDF'
+        HOERBUCH_CD = 'hoerbuch_cd', 'Hörbuch-CD'
+        BLURAY = 'bluray', 'Blu-ray'
+        DVD = 'dvd', 'DVD'
+        CD = 'cd', 'CD'
+        VINYL = 'vinyl', 'Vinyl'
+        KARTE = 'karte', 'Karten'
+        WUERFEL = 'wuerfel', 'Würfel'
+        KARTE_POSTER = 'karte_poster', 'Karte/Poster'
+        MINIATUR = 'miniatur', 'Miniatur'
+        SONSTIGES = 'sonstiges', 'Sonstiges'
+    
+    media = models.ForeignKey(Media, on_delete=models.CASCADE, related_name='items', verbose_name='Medium')
+    parent_item = models.ForeignKey('self', null=True, blank=True, 
+                                     on_delete=models.CASCADE, 
+                                     related_name='contents',
+                                     verbose_name='Enthalten in')
+    item_type = models.CharField(max_length=20, choices=ItemType.choices, verbose_name='Item-Typ')
+    title = models.CharField(max_length=255, verbose_name='Titel')
+    description = models.TextField(blank=True, verbose_name='Beschreibung')
+    location = models.CharField(max_length=255, blank=True, verbose_name='Standort')
+    condition = models.CharField(max_length=50, blank=True, verbose_name='Zustand')
+    created_at = models.DateTimeField(auto_now_add=True)
+    
+    class Meta:
+        ordering = ['title']
+        verbose_name = 'Item'
+        verbose_name_plural = 'Items'
+    
+    def __str__(self):
+        return f"{self.title} ({self.get_item_type_display()})"
 
 
 class RPCDetail(models.Model):
