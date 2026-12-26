@@ -10,13 +10,18 @@ def media_list(request):
     """Liste aller Medien"""
     media_items = Media.objects.filter(owner=request.user).prefetch_related('genres', 'items').select_related('rpg_detail', 'book_detail')
     
-    media_type = request.GET.get('type')
-    if media_type:
+    media_type = request.GET.get('type', '')
+    valid_types = {c[0] for c in MediaType.choices}
+    if media_type and media_type in valid_types:
         media_items = media_items.filter(media_type=media_type)
+    else:
+        media_type = ''
     
-    genre = request.GET.get('genre')
-    if genre:
-        media_items = media_items.filter(genres__id=genre)
+    genre = request.GET.get('genre', '')
+    if genre and genre.isdigit():
+        media_items = media_items.filter(genres__id=int(genre))
+    else:
+        genre = ''
     
     search = request.GET.get('search')
     if search:
@@ -304,7 +309,7 @@ def external_ref_add_from_search(request):
         
         if media_pk and source and external_id:
             media = get_object_or_404(Media, pk=media_pk, owner=request.user)
-            ExternalReference.objects.update_or_create(
+            obj, created = ExternalReference.objects.update_or_create(
                 media=media,
                 source=source,
                 defaults={
@@ -312,6 +317,10 @@ def external_ref_add_from_search(request):
                     'external_url': external_url,
                 }
             )
+            if not created:
+                obj.sync_data = {}
+                obj.last_synced = None
+                obj.save()
             messages.success(request, f'Referenz zu "{media.title}" hinzugefügt.')
             return redirect('catalog:detail', pk=media.pk)
         
@@ -333,7 +342,7 @@ def external_ref_add(request, pk):
         external_url = request.POST.get('external_url', '')
         
         if source and external_id:
-            ExternalReference.objects.update_or_create(
+            obj, created = ExternalReference.objects.update_or_create(
                 media=media,
                 source=source,
                 defaults={
@@ -341,6 +350,11 @@ def external_ref_add(request, pk):
                     'external_url': external_url,
                 }
             )
+            if not created:
+                # Bei geänderter Referenz alte Sync-Daten verwerfen
+                obj.sync_data = {}
+                obj.last_synced = None
+                obj.save()
             messages.success(request, 'Externe Referenz hinzugefügt.')
         return redirect('catalog:detail', pk=media.pk)
     
