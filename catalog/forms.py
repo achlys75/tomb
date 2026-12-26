@@ -33,7 +33,7 @@ class MediaItemForm(forms.ModelForm):
 class RPCDetailForm(forms.ModelForm):
     class Meta:
         model = RPCDetail
-        fields = ['system', 'edition', 'category', 'rpggeek_id']
+        fields = ['system', 'edition', 'category']
 
 
 class BookDetailForm(forms.ModelForm):
