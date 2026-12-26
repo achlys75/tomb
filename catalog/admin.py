@@ -1,5 +1,5 @@
 from django.contrib import admin
-from .models import Media, MediaItem, Genre, RPCDetail, BookDetail, MediaUsage, MediaLoan
+from .models import Media, MediaItem, Genre, RPCDetail, BookDetail, MediaUsage, MediaLoan, ExternalReference
 
 
 @admin.register(Genre)
@@ -60,3 +60,10 @@ class MediaLoanAdmin(admin.ModelAdmin):
     list_filter = ['status', 'loan_date']
     search_fields = ['media__title', 'borrower_name']
     date_hierarchy = 'loan_date'
+
+
+@admin.register(ExternalReference)
+class ExternalReferenceAdmin(admin.ModelAdmin):
+    list_display = ['media', 'source', 'external_id', 'last_synced']
+    list_filter = ['source', 'last_synced']
+    search_fields = ['media__title', 'external_id']
