@@ -104,7 +104,6 @@ class RPCDetail(models.Model):
     system = models.CharField(max_length=100, verbose_name='System/Regelwerk')
     edition = models.CharField(max_length=50, blank=True, verbose_name='Edition')
     category = models.CharField(max_length=100, blank=True, verbose_name='Kategorie')
-    rpggeek_id = models.CharField(max_length=50, blank=True, verbose_name='RPGGeek ID')
     
     def __str__(self):
         return f"{self.media.title} - {self.system}"
