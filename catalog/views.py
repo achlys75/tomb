@@ -50,25 +50,34 @@ def media_create(request):
         rpg_form = RPCDetailForm(request.POST)
         book_form = BookDetailForm(request.POST)
         
+        # Erst Hauptformular validieren
         if form.is_valid():
-            media = form.save(commit=False)
-            media.owner = request.user
-            media.save()
+            media_type = form.cleaned_data['media_type']
             
-            # Spezifische Details basierend auf Medientyp
-            if media.media_type == MediaType.RPG:
-                if rpg_form.is_valid():
+            # Prüfe ob Detail-Formulare für den Typ gültig sind
+            detail_valid = True
+            if media_type == MediaType.RPG:
+                detail_valid = rpg_form.is_valid()
+            elif media_type in [MediaType.BOOK, MediaType.ROMAN]:
+                detail_valid = book_form.is_valid()
+            
+            if detail_valid:
+                media = form.save(commit=False)
+                media.owner = request.user
+                media.save()
+                
+                # Spezifische Details speichern
+                if media_type == MediaType.RPG:
                     rpg_detail = rpg_form.save(commit=False)
                     rpg_detail.media = media
                     rpg_detail.save()
-            elif media.media_type in [MediaType.BOOK, MediaType.ROMAN]:
-                if book_form.is_valid():
+                elif media_type in [MediaType.BOOK, MediaType.ROMAN]:
                     book_detail = book_form.save(commit=False)
                     book_detail.media = media
                     book_detail.save()
-            
-            messages.success(request, 'Medium wurde angelegt.')
-            return redirect('catalog:list')
+                
+                messages.success(request, 'Medium wurde angelegt.')
+                return redirect('catalog:list')
     
     return render(request, 'catalog/media_form.html', {
         'form': form,
@@ -83,17 +92,66 @@ def media_edit(request, pk):
     """Medium bearbeiten"""
     media = get_object_or_404(Media, pk=pk, owner=request.user)
     
+    # Vorhandene Details laden
+    rpg_detail = getattr(media, 'rpg_detail', None)
+    book_detail = getattr(media, 'book_detail', None)
+    
     if request.method == 'POST':
         form = MediaForm(request.POST, instance=media)
+        rpg_form = RPCDetailForm(request.POST, instance=rpg_detail) if rpg_detail else RPCDetailForm(request.POST)
+        book_form = BookDetailForm(request.POST, instance=book_detail) if book_detail else BookDetailForm(request.POST)
+        
         if form.is_valid():
-            form.save()
-            messages.success(request, 'Medium wurde aktualisiert.')
-            return redirect('catalog:detail', pk=media.pk)
+            media_type = form.cleaned_data['media_type']
+            
+            detail_valid = True
+            if media_type == MediaType.RPG:
+                detail_valid = rpg_form.is_valid()
+            elif media_type in [MediaType.BOOK, MediaType.ROMAN]:
+                detail_valid = book_form.is_valid()
+            
+            if detail_valid:
+                form.save()
+                
+                # Details aktualisieren oder erstellen
+                if media_type == MediaType.RPG:
+                    if rpg_detail:
+                        rpg_form.save()
+                    else:
+                        rd = rpg_form.save(commit=False)
+                        rd.media = media
+                        rd.save()
+                    # Alte Book-Details löschen falls Typ geändert
+                    if book_detail:
+                        book_detail.delete()
+                elif media_type in [MediaType.BOOK, MediaType.ROMAN]:
+                    if book_detail:
+                        book_form.save()
+                    else:
+                        bd = book_form.save(commit=False)
+                        bd.media = media
+                        bd.save()
+                    # Alte RPG-Details löschen falls Typ geändert
+                    if rpg_detail:
+                        rpg_detail.delete()
+                else:
+                    # Andere Typen: alte Details löschen
+                    if rpg_detail:
+                        rpg_detail.delete()
+                    if book_detail:
+                        book_detail.delete()
+                
+                messages.success(request, 'Medium wurde aktualisiert.')
+                return redirect('catalog:detail', pk=media.pk)
     else:
         form = MediaForm(instance=media)
+        rpg_form = RPCDetailForm(instance=rpg_detail) if rpg_detail else RPCDetailForm()
+        book_form = BookDetailForm(instance=book_detail) if book_detail else BookDetailForm()
     
     return render(request, 'catalog/media_form.html', {
         'form': form,
+        'rpg_form': rpg_form,
+        'book_form': book_form,
         'media': media,
         'media_types': MediaType.choices,
     })
