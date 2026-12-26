@@ -35,7 +35,7 @@ class DiscogsClient:
         headers = {'User-Agent': 'TOMB/1.0'}
         req = urllib.request.Request(url, headers=headers)
         
-        with urllib.request.urlopen(req) as response:
+        with urllib.request.urlopen(req, timeout=15) as response:
             return json.loads(response.read())
     
     def search(self, query, type='release'):
