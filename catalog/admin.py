@@ -1,13 +1,35 @@
 from django.contrib import admin
-from .models import Media, RPCDetail, BookDetail, MediaUsage, MediaLoan
+from .models import Media, MediaItem, Genre, RPCDetail, BookDetail, MediaUsage, MediaLoan
+
+
+@admin.register(Genre)
+class GenreAdmin(admin.ModelAdmin):
+    list_display = ['name', 'parent']
+    list_filter = ['parent']
+    search_fields = ['name']
+
+
+class MediaItemInline(admin.TabularInline):
+    model = MediaItem
+    extra = 1
+    fields = ['item_type', 'title', 'parent_item', 'location', 'condition']
 
 
 @admin.register(Media)
 class MediaAdmin(admin.ModelAdmin):
     list_display = ['title', 'media_type', 'owner', 'is_digital', 'is_physical', 'created_at']
-    list_filter = ['media_type', 'is_digital', 'is_physical', 'created_at']
+    list_filter = ['media_type', 'genres', 'is_digital', 'is_physical', 'created_at']
     search_fields = ['title', 'original_title', 'franchise']
+    filter_horizontal = ['genres']
     date_hierarchy = 'created_at'
+    inlines = [MediaItemInline]
+
+
+@admin.register(MediaItem)
+class MediaItemAdmin(admin.ModelAdmin):
+    list_display = ['title', 'item_type', 'media', 'parent_item', 'location']
+    list_filter = ['item_type', 'media__media_type']
+    search_fields = ['title', 'media__title']
 
 
 @admin.register(RPCDetail)
