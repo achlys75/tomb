@@ -1,16 +1,33 @@
 from django import forms
-from .models import Media, RPCDetail, BookDetail, MediaUsage, MediaLoan
+from .models import Media, MediaItem, Genre, RPCDetail, BookDetail, MediaUsage, MediaLoan
 
 
 class MediaForm(forms.ModelForm):
     class Meta:
         model = Media
-        fields = ['title', 'original_title', 'media_type', 'description', 'franchise', 
+        fields = ['title', 'original_title', 'media_type', 'genres', 'description', 'franchise', 
                   'purchase_date', 'purchase_price', 'location', 'condition',
                   'is_digital', 'is_physical']
         widgets = {
             'description': forms.Textarea(attrs={'rows': 4}),
+            'genres': forms.CheckboxSelectMultiple(),
         }
+
+
+class MediaItemForm(forms.ModelForm):
+    class Meta:
+        model = MediaItem
+        fields = ['parent_item', 'item_type', 'title', 'description', 'location', 'condition']
+        widgets = {
+            'description': forms.Textarea(attrs={'rows': 3}),
+        }
+    
+    def __init__(self, *args, **kwargs):
+        media = kwargs.pop('media', None)
+        super().__init__(*args, **kwargs)
+        if media:
+            # Nur Items desselben Mediums als Parent erlauben
+            self.fields['parent_item'].queryset = MediaItem.objects.filter(media=media)
 
 
 class RPCDetailForm(forms.ModelForm):
