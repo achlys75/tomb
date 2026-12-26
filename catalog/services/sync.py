@@ -1,5 +1,6 @@
 """Sync-Service für externe Datenquellen"""
 from django.utils import timezone
+from django.conf import settings
 from ..models import Media, ExternalReference, ExternalSource
 from .bgg import BGGClient, RPGGeekClient
 from .discogs import DiscogsClient
@@ -9,9 +10,11 @@ class SyncService:
     """Synchronisiert Medien mit externen Quellen"""
     
     def __init__(self):
-        self.bgg = BGGClient()
-        self.rpggeek = RPGGeekClient()
-        self.discogs = DiscogsClient()
+        bgg_token = getattr(settings, 'BGG_TOKEN', '')
+        discogs_token = getattr(settings, 'DISCOGS_TOKEN', '')
+        self.bgg = BGGClient(token=bgg_token)
+        self.rpggeek = RPGGeekClient(token=bgg_token)
+        self.discogs = DiscogsClient(token=discogs_token)
     
     def sync_media(self, media):
         """Synchronisiere ein Medium mit allen verknüpften Quellen"""
@@ -47,5 +50,7 @@ class SyncService:
         elif source == ExternalSource.BOARDGAMEGEEK:
             return self.bgg.search(query, type='boardgame')
         elif source == ExternalSource.DISCOGS:
-            return self.discogs.search(query)
+            result = self.discogs.search(query)
+            # Discogs gibt {'results': [...]} zurück
+            return result.get('results', []) if isinstance(result, dict) else []
         return []
