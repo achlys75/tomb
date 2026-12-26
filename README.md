@@ -27,8 +27,8 @@ Comprehensive open-source media database built with Django.
 
 ## Installation and Updates
 
-See `scripts/install.sh` for initial setup and `scripts/update.sh` for updates.
-Configuration is stored in `~/.tomb.conf` on the server.
+See [docs/installation.md](docs/installation.md) for setup, updates and releases.
+Quick start: `scripts/install.sh` once, then `scripts/update.sh` for every update.
 
 ## Genre Catalog
 
