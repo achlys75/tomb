@@ -22,9 +22,6 @@ class Genre(models.Model):
                                on_delete=models.SET_NULL, 
                                related_name='subgenres',
                                verbose_name='Hauptgenre')
-    media_types = models.ManyToManyField(MediaType, blank=True,
-                                          verbose_name='Gilt für Medientypen')
-    
     class Meta:
         ordering = ['name']
         verbose_name = 'Genre'
