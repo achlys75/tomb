@@ -14,17 +14,55 @@
                     {{ form.errors }}
                 </div>
             {% endif %}
-            {{ form.as_p }}
-            
-            <div id="rpg-fields" class="mt-4 p-4 bg-purple-50 rounded" style="display:none">
+
+            {% for field in form %}
+                <p class="mb-3">
+                    {{ field.label_tag }}
+                    {{ field }}
+                    {% if field.name == 'genres' %}
+                        <a href="{% url 'catalog:genre_list' %}" class="text-blue-600 text-sm hover:underline ml-2">Genres verwalten</a>
+                    {% endif %}
+                    {% if field.name == 'drm' %}
+                        <span class="text-gray-500 text-sm"> (nur bei digitalen Medien)</span>
+                    {% endif %}
+                    {% if field.help_text %}
+                        <span class="helptext text-gray-500 text-sm">{{ field.help_text }}</span>
+                    {% endif %}
+                    {% for error in field.errors %}
+                        <span class="text-red-600 text-sm">{{ error }}</span>
+                    {% endfor %}
+                </p>
+            {% endfor %}
+
+            <div id="rpg-fields" class="mt-4 p-4 bg-purple-50 rounded detail-section" style="display:none">
                 <h3 class="font-bold mb-2">Rollenspiel-Details</h3>
                 {{ rpg_form.as_p }}
             </div>
-            <div id="book-fields" class="mt-4 p-4 bg-green-50 rounded" style="display:none">
+            <div id="book-fields" class="mt-4 p-4 bg-green-50 rounded detail-section" style="display:none">
                 <h3 class="font-bold mb-2">Buch-Details</h3>
                 {{ book_form.as_p }}
             </div>
-            
+            <div id="film-fields" class="mt-4 p-4 bg-blue-50 rounded detail-section" style="display:none">
+                <h3 class="font-bold mb-2">Film-Details</h3>
+                {{ film_form.as_p }}
+            </div>
+            <div id="serie-fields" class="mt-4 p-4 bg-indigo-50 rounded detail-section" style="display:none">
+                <h3 class="font-bold mb-2">Serien-Details</h3>
+                {{ serie_form.as_p }}
+            </div>
+            <div id="musik-fields" class="mt-4 p-4 bg-yellow-50 rounded detail-section" style="display:none">
+                <h3 class="font-bold mb-2">Musik-Details</h3>
+                {{ musik_form.as_p }}
+            </div>
+            <div id="boardgame-fields" class="mt-4 p-4 bg-red-50 rounded detail-section" style="display:none">
+                <h3 class="font-bold mb-2">Brettspiel-Details</h3>
+                {{ boardgame_form.as_p }}
+            </div>
+            <div id="videospiel-fields" class="mt-4 p-4 bg-gray-200 rounded detail-section" style="display:none">
+                <h3 class="font-bold mb-2">Videospiel-Details</h3>
+                {{ videospiel_form.as_p }}
+            </div>
+
             <div class="flex gap-2 mt-4">
                 <button type="submit" class="bg-blue-600 text-white px-6 py-2 rounded hover:bg-blue-700">Speichern</button>
                 <a href="{% if media %}{% url 'catalog:detail' media.pk %}{% else %}{% url 'catalog:list' %}{% endif %}" class="bg-gray-600 text-white px-6 py-2 rounded hover:bg-gray-700">Abbrechen</a>
@@ -32,19 +70,41 @@
         </form>
     </div>
 </div>
+
+<datalist id="franchise-list">
+    {% for f in franchises %}<option value="{{ f }}">{% endfor %}
+</datalist>
+<datalist id="location-list">
+    {% for l in locations %}<option value="{{ l }}">{% endfor %}
+</datalist>
 {% endblock %}
 
 {% block extra_js %}
 <script>
+const detailMap = {
+    'rpg': 'rpg-fields',
+    'buch': 'book-fields',
+    'ebook': 'book-fields',
+    'hoerbuch': 'book-fields',
+    'film': 'film-fields',
+    'serie': 'serie-fields',
+    'musik': 'musik-fields',
+    'brettspiel': 'boardgame-fields',
+    'videospiel': 'videospiel-fields'
+};
+
 function toggleDetailFields() {
     const select = document.querySelector('select[name="media_type"]');
     if (!select) return;
-    const mediaType = select.value;
-    const rpgFields = document.getElementById('rpg-fields');
-    const bookFields = document.getElementById('book-fields');
-    
-    if (rpgFields) rpgFields.style.display = mediaType === 'rpg' ? 'block' : 'none';
-    if (bookFields) bookFields.style.display = ['buch', 'ebook', 'hoerbuch'].includes(mediaType) ? 'block' : 'none';
+    const activeId = detailMap[select.value] || null;
+
+    document.querySelectorAll('.detail-section').forEach(section => {
+        const active = section.id === activeId;
+        section.style.display = active ? 'block' : 'none';
+        section.querySelectorAll('input, select, textarea').forEach(field => {
+            field.disabled = !active;
+        });
+    });
 }
 
 document.addEventListener('DOMContentLoaded', function() {
