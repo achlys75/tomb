@@ -42,7 +42,7 @@ class DRMType(models.TextChoices):
 
 class Genre(models.Model):
     """Gattung/Genre (Many-to-Many zu Media)"""
-    name = models.CharField(max_length=100, unique=True, verbose_name='Name')
+    name = models.CharField(max_length=100, verbose_name='Name')
     parent = models.ForeignKey('self', null=True, blank=True,
                                on_delete=models.SET_NULL,
                                related_name='subgenres',
@@ -52,10 +52,13 @@ class Genre(models.Model):
         ordering = ['name']
         verbose_name = 'Genre'
         verbose_name_plural = 'Genres'
+        constraints = [
+            models.UniqueConstraint(fields=['name', 'parent'], name='unique_genre_name_parent'),
+        ]
 
     def __str__(self):
         if self.parent:
-            return f"{self.parent.name} → {self.name}"
+            return f"{self.parent} → {self.name}"
         return self.name
 
 
