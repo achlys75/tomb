@@ -1,12 +1,16 @@
 {% extends 'base.html' %}
 
-{% block title %}Medien - Tomb{% endblock %}
+{% block title %}Medien - TOMB{% endblock %}
 
 {% block content %}
 <div class="mb-6">
     <h1 class="text-3xl font-bold mb-4">Meine Medien</h1>
     <div class="bg-white p-4 rounded-lg shadow mb-4">
-        <form method="get" class="flex gap-4">
+        <form method="get" 
+              hx-get="{% url 'catalog:list' %}" 
+              hx-target="#media-list" 
+              hx-trigger="keyup changed delay:300ms from:input[name='search'], change from:select[name='type']"
+              class="flex gap-4">
             <input type="text" name="search" placeholder="Suche..." value="{{ current_search }}" class="flex-1 px-3 py-2 border rounded">
             <select name="type" class="px-3 py-2 border rounded">
                 <option value="">Alle Typen</option>
