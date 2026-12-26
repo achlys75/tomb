@@ -1,28 +1,31 @@
 #!/bin/bash
 # TOMB Update-Skript für Uberspace
-#Usage: ./scripts/update.sh
-# Führt aus: Backup → Git Pull → Migrationen → Static → Restart
+# Usage: ./scripts/update.sh
+# Liest Konfiguration aus ~/.tomb.conf (erstellt von install.sh)
 
-set -e  # Bei Fehler abbrechen
+set -e
 
-# Konfiguration
-APP_DIR="$HOME/tomb"
-DB_NAME="wodanaz4_tomb"
-BACKUP_DIR="$HOME/backups/tomb"
-PID_FILE="$APP_DIR/gunicorn.pid"
-PORT=8001
+# Konfiguration laden
+CONFIG_FILE="$HOME/.tomb.conf"
+if [ ! -f "$CONFIG_FILE" ]; then
+    echo "FEHLER: Konfiguration nicht gefunden: $CONFIG_FILE"
+    echo "Bitte zuerst ./scripts/install.sh ausführen."
+    exit 1
+fi
+
+source "$CONFIG_FILE"
 
 # Farben
 RED='\033[0;31m'
 GREEN='\033[0;32m'
 YELLOW='\033[1;33m'
-NC='\033[0m' # No Color
+NC='\033[0m'
 
 log_info() { echo -e "${GREEN}[INFO]${NC} $1"; }
 log_warn() { echo -e "${YELLOW}[WARN]${NC} $1"; }
 log_error() { echo -e "${RED}[ERROR]${NC} $1"; }
 
-# 1. Backup erstellen
+# 1. Backup
 echo "=== Schritt 1/6: Datenbank-Backup ==="
 mkdir -p "$BACKUP_DIR"
 BACKUP_FILE="$BACKUP_DIR/tomb_$(date +%Y%m%d_%H%M%S).sql.gz"
@@ -35,12 +38,12 @@ else
     exit 1
 fi
 
-# 2. Git Status prüfen
+# 2. Git Status
 echo ""
 echo "=== Schritt 2/6: Git Status ==="
 cd "$APP_DIR"
 if [ -n "$(git status --porcelain)" ]; then
-    log_warn "Es gibt uncommitted Änderungen:"
+    log_warn "Uncommitted Änderungen:"
     git status --short
     read -p "Trotzdem fortfahren? (y/N) " -n 1 -r
     echo
@@ -56,24 +59,20 @@ fi
 echo ""
 echo "=== Schritt 3/6: Git Pull ==="
 log_info "Hole neueste Änderungen..."
-git pull
-if [ $? -ne 0 ]; then
+if ! git pull; then
     log_error "Git Pull fehlgeschlagen!"
-    log_info "Stelle Backup wieder her..."
-    gunzip -c "$BACKUP_FILE" | psql "$DB_NAME"
+    log_info "Rollback: gunzip -c $BACKUP_FILE | psql $DB_NAME"
     exit 1
 fi
 
-# 4. Prüfen auf neue Migrationen
+# 4. Migrationen
 echo ""
 echo "=== Schritt 4/6: Migrationen ==="
-PENDING=$(python manage.py showmigrations --plan | grep -c '^[ ]' || true)
-if [ "$PENDING" -gt 0 ]; then
-    log_warn "$PENDING ausstehende Migrationen gefunden"
-    python manage.py migrate
-    if [ $? -ne 0 ]; then
+PENDING=$(python manage.py showmigrations --plan 2>/dev/null | grep -c '^\[ \]' || true)
+if [ "$PENDING" -gt 0 ] 2>/dev/null; then
+    log_warn "$PENDING ausstehende Migrationen"
+    if ! python manage.py migrate; then
         log_error "Migration fehlgeschlagen!"
-        log_warn "Backup liegt unter: $BACKUP_FILE"
         log_warn "Rollback: gunzip -c $BACKUP_FILE | psql $DB_NAME"
         exit 1
     fi
@@ -88,7 +87,7 @@ echo "=== Schritt 5/6: Static Files ==="
 python manage.py collectstatic --noinput -v 0
 log_info "Static Files aktualisiert"
 
-# 6. Server neu starten
+# 6. Server Restart
 echo ""
 echo "=== Schritt 6/6: Server Restart ==="
 if [ -f "$PID_FILE" ]; then
@@ -97,7 +96,6 @@ if [ -f "$PID_FILE" ]; then
     sleep 2
 fi
 
-# Prüfen ob Port noch belegt ist (nur unser Prozess)
 if lsof -i :$PORT -t >/dev/null 2>&1; then
     log_warn "Port $PORT noch belegt, erzwinge Neustart..."
     pkill -f "gunicorn tomb.wsgi" || true
@@ -110,11 +108,12 @@ gunicorn tomb.wsgi:application --bind 0.0.0.0:$PORT --daemon --pid "$PID_FILE"
 sleep 3
 
 # Health Check
-if curl -s -o /dev/null -w "%{http_code}" http://localhost:$PORT/ | grep -q "200|302|301"; then
-    log_info "Server läuft!"
+HTTP_CODE=$(curl -s -o /dev/null -w "%{http_code}" http://localhost:$PORT/ 2>/dev/null || echo "000")
+if echo "$HTTP_CODE" | grep -qE "200|301|302"; then
+    log_info "Server läuft (HTTP $HTTP_CODE)"
 else
-    log_error "Server antwortet nicht!"
-    log_warn "Logs prüfen: tail -f ~/logs/*"
+    log_error "Server antwortet nicht (HTTP $HTTP_CODE)"
+    log_warn "Backup: $BACKUP_FILE"
     exit 1
 fi
 
