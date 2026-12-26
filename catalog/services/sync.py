@@ -36,7 +36,7 @@ class SyncService:
     def _fetch_from_source(self, ref):
         """Hole Daten von einer spezifischen Quelle"""
         if ref.source == ExternalSource.RPGGEEK:
-            return self.rpggeek.get_thing(ref.external_id, type='rpg')
+            return self.rpggeek.get_thing(ref.external_id, type='rpgitem')
         elif ref.source == ExternalSource.BOARDGAMEGEEK:
             return self.bgg.get_thing(ref.external_id, type='boardgame')
         elif ref.source == ExternalSource.DISCOGS:
