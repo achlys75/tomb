@@ -13,7 +13,7 @@ class MediaForm(forms.ModelForm):
         widgets = {
             'description': forms.Textarea(attrs={'rows': 4}),
             'condition_notes': forms.Textarea(attrs={'rows': 2}),
-            'genres': forms.CheckboxSelectMultiple(),
+            'genres': forms.SelectMultiple(attrs={'id': 'genre-select'}),
             'purchase_date': forms.DateInput(attrs={'type': 'date'}),
             'franchise': forms.TextInput(attrs={'list': 'franchise-list', 'autocomplete': 'off'}),
             'location': forms.TextInput(attrs={'list': 'location-list', 'autocomplete': 'off'}),
