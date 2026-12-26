@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>{% block title %}Tomb - Tipareth Omnium Media Bibliotheca{% endblock %}</title>
+    <title>{% block title %}TOMB - Tipareth Omnium Mediorum Bibliotheca{% endblock %}</title>
     <script src="https://unpkg.com/htmx.org@1.9.10"></script>
     <script defer src="https://unpkg.com/alpinejs@3.x.x/dist/cdn.min.js"></script>
     <script src="https://cdn.tailwindcss.com"></script>
@@ -12,11 +12,14 @@
 <body class="bg-gray-100 min-h-screen">
     <nav class="bg-blue-600 text-white p-4">
         <div class="container mx-auto flex justify-between items-center">
-            <a href="{% url 'catalog:list' %}" class="text-xl font-bold">Tomb</a>
+            <a href="{% url 'catalog:list' %}" class="text-xl font-bold">TOMB</a>
             <div>
                 {% if user.is_authenticated %}
                     <span class="mr-4">{{ user.username }}</span>
-                    <a href="{% url 'logout' %}" class="bg-blue-700 px-4 py-2 rounded">Logout</a>
+                    <form method="post" action="{% url 'logout' %}" class="inline">
+                        {% csrf_token %}
+                        <button type="submit" class="bg-blue-700 px-4 py-2 rounded">Logout</button>
+                    </form>
                 {% else %}
                     <a href="{% url 'login' %}" class="bg-blue-700 px-4 py-2 rounded">Login</a>
                 {% endif %}
