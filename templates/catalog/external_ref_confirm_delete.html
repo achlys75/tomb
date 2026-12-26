@@ -1,0 +1,19 @@
+{% extends 'base.html' %}
+
+{% block title %}Referenz löschen - TOMB{% endblock %}
+
+{% block content %}
+<div class="max-w-md mx-auto">
+    <div class="bg-white p-6 rounded-lg shadow">
+        <h1 class="text-2xl font-bold mb-4 text-red-600">Referenz löschen</h1>
+        <p class="mb-4">Möchtest du die Referenz zu <strong>{{ ref.get_source_display }}</strong> (ID: {{ ref.external_id }}) löschen?</p>
+        <form method="post">
+            {% csrf_token %}
+            <div class="flex gap-2">
+                <button type="submit" class="bg-red-600 text-white px-6 py-2 rounded hover:bg-red-700">Ja, löschen</button>
+                <a href="{% url 'catalog:detail' media.pk %}" class="bg-gray-600 text-white px-6 py-2 rounded hover:bg-gray-700">Abbrechen</a>
+            </div>
+        </form>
+    </div>
+</div>
+{% endblock %}
