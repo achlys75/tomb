@@ -1,6 +1,6 @@
 """
 Django settings for tomb project.
-Tipareth Omnium Media Bibliotheca
+Tipareth Omnium Mediorum Bibliotheca
 """
 
 from pathlib import Path
