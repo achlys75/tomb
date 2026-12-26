@@ -1,0 +1,29 @@
+{% extends 'base.html' %}
+
+{% block title %}Genres - TOMB{% endblock %}
+
+{% block content %}
+<div class="max-w-2xl mx-auto">
+    <div class="bg-white p-6 rounded-lg shadow">
+        <div class="flex justify-between items-center mb-4">
+            <h1 class="text-2xl font-bold">Genres</h1>
+            <a href="{% url 'catalog:genre_create' %}" class="bg-green-600 text-white px-4 py-2 rounded hover:bg-green-700">+ Neues Genre</a>
+        </div>
+        {% if genres %}
+            <ul class="space-y-2">
+                {% for genre in genres %}
+                <li class="border rounded p-3 flex justify-between items-center">
+                    <span>{{ genre }}</span>
+                    <form method="post" action="{% url 'catalog:genre_delete' genre.pk %}">
+                        {% csrf_token %}
+                        <button type="submit" class="text-red-600 hover:underline text-sm">Löschen</button>
+                    </form>
+                </li>
+                {% endfor %}
+            </ul>
+        {% else %}
+            <p class="text-gray-500">Noch keine Genres angelegt. Lege welche an, um sie bei Medien auswählen zu können.</p>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}
