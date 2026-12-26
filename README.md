@@ -1,4 +1,4 @@
-# Tipareth Omnium Media Bibliotheca (Tomb)
+# Tipareth Omnium Mediorum Bibliotheca (TOMB)
 
 Comprehensive open-source media database built with Django.
 
