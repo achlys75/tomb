@@ -258,3 +258,101 @@ def loan_add(request, pk):
         form = MediaLoanForm()
     
     return render(request, 'catalog/loan_form.html', {'form': form, 'media': media})
+
+
+# === External Sync Views ===
+
+@login_required
+def external_search(request):
+    """Suche in externen Datenquellen"""
+    from .services.sync import SyncService
+    from .models import ExternalSource
+    
+    query = request.GET.get('q', '')
+    source = request.GET.get('source', ExternalSource.RPGGEEK)
+    results = []
+    
+    if query:
+        sync = SyncService()
+        try:
+            results = sync.search_external(source, query)
+        except Exception as e:
+            messages.error(request, f'Fehler bei der Suche: {e}')
+    
+    return render(request, 'catalog/external_search.html', {
+        'query': query,
+        'source': source,
+        'sources': ExternalSource.choices,
+        'results': results,
+    })
+
+
+@login_required
+def external_ref_add(request, pk):
+    """Externe Referenz zu Medium hinzufügen"""
+    from .models import ExternalReference, ExternalSource
+    
+    media = get_object_or_404(Media, pk=pk, owner=request.user)
+    
+    if request.method == 'POST':
+        source = request.POST.get('source')
+        external_id = request.POST.get('external_id')
+        external_url = request.POST.get('external_url', '')
+        
+        if source and external_id:
+            ExternalReference.objects.update_or_create(
+                media=media,
+                source=source,
+                defaults={
+                    'external_id': external_id,
+                    'external_url': external_url,
+                }
+            )
+            messages.success(request, 'Externe Referenz hinzugefügt.')
+        return redirect('catalog:detail', pk=media.pk)
+    
+    return render(request, 'catalog/external_ref_form.html', {
+        'media': media,
+        'sources': ExternalSource.choices,
+    })
+
+
+@login_required
+def external_ref_delete(request, pk, ref_pk):
+    """Externe Referenz löschen"""
+    from .models import ExternalReference
+    
+    media = get_object_or_404(Media, pk=pk, owner=request.user)
+    ref = get_object_or_404(ExternalReference, pk=ref_pk, media=media)
+    
+    if request.method == 'POST':
+        ref.delete()
+        messages.success(request, 'Externe Referenz gelöscht.')
+        return redirect('catalog:detail', pk=media.pk)
+    
+    return render(request, 'catalog/external_ref_confirm_delete.html', {
+        'media': media,
+        'ref': ref,
+    })
+
+
+@login_required
+def media_sync(request, pk):
+    """Medium mit externen Quellen synchronisieren"""
+    from .services.sync import SyncService
+    
+    media = get_object_or_404(Media, pk=pk, owner=request.user)
+    
+    if request.method == 'POST':
+        sync = SyncService()
+        results = sync.sync_media(media)
+        
+        for r in results:
+            if r['success']:
+                messages.success(request, f"Sync erfolgreich: {r['source']}")
+            else:
+                messages.error(request, f"Sync fehlgeschlagen: {r['source']} - {r.get('error', 'Unbekannt')}")
+        
+        return redirect('catalog:detail', pk=media.pk)
+    
+    return redirect('catalog:detail', pk=media.pk)
