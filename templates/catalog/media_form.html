@@ -16,7 +16,6 @@
             {% endif %}
             {{ form.as_p }}
             
-            {% if not media %}
             <div id="rpg-fields" class="mt-4 p-4 bg-purple-50 rounded" style="display:none">
                 <h3 class="font-bold mb-2">Rollenspiel-Details</h3>
                 {{ rpg_form.as_p }}
@@ -25,11 +24,10 @@
                 <h3 class="font-bold mb-2">Buch-Details</h3>
                 {{ book_form.as_p }}
             </div>
-            {% endif %}
             
             <div class="flex gap-2 mt-4">
                 <button type="submit" class="bg-blue-600 text-white px-6 py-2 rounded hover:bg-blue-700">Speichern</button>
-                <a href="{% url 'catalog:list' %}" class="bg-gray-600 text-white px-6 py-2 rounded hover:bg-gray-700">Abbrechen</a>
+                <a href="{% if media %}{% url 'catalog:detail' media.pk %}{% else %}{% url 'catalog:list' %}{% endif %}" class="bg-gray-600 text-white px-6 py-2 rounded hover:bg-gray-700">Abbrechen</a>
             </div>
         </form>
     </div>
