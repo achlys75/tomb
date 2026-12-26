@@ -41,8 +41,15 @@ def media_detail(request, pk):
 @login_required
 def media_create(request):
     """Neues Medium anlegen"""
+    form = MediaForm()
+    rpg_form = RPCDetailForm()
+    book_form = BookDetailForm()
+    
     if request.method == 'POST':
         form = MediaForm(request.POST)
+        rpg_form = RPCDetailForm(request.POST)
+        book_form = BookDetailForm(request.POST)
+        
         if form.is_valid():
             media = form.save(commit=False)
             media.owner = request.user
@@ -50,13 +57,11 @@ def media_create(request):
             
             # Spezifische Details basierend auf Medientyp
             if media.media_type == MediaType.RPG:
-                rpg_form = RPCDetailForm(request.POST)
                 if rpg_form.is_valid():
                     rpg_detail = rpg_form.save(commit=False)
                     rpg_detail.media = media
                     rpg_detail.save()
             elif media.media_type in [MediaType.BOOK, MediaType.ROMAN]:
-                book_form = BookDetailForm(request.POST)
                 if book_form.is_valid():
                     book_detail = book_form.save(commit=False)
                     book_detail.media = media
@@ -64,10 +69,6 @@ def media_create(request):
             
             messages.success(request, 'Medium wurde angelegt.')
             return redirect('catalog:list')
-    else:
-        form = MediaForm()
-        rpg_form = RPCDetailForm()
-        book_form = BookDetailForm()
     
     return render(request, 'catalog/media_form.html', {
         'form': form,
