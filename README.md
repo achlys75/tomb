@@ -1,3 +1,5 @@
+![TOMB Logo](logo.png)
+
 # Tipareth Omnium Mediorum Bibliotheca (TOMB)
 
 Comprehensive open-source media database built with Django.
