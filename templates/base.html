@@ -1,9 +1,12 @@
+{% load static %}
 <!DOCTYPE html>
 <html lang="de">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>{% block title %}TOMB - Tipareth Omnium Mediorum Bibliotheca{% endblock %}</title>
+    <link rel="icon" href="{% static 'favicon.ico' %}" sizes="any">
+    <link rel="apple-touch-icon" href="{% static 'apple-touch-icon.png' %}">
     <script src="https://unpkg.com/htmx.org@1.9.10"></script>
     <script defer src="https://unpkg.com/alpinejs@3.x.x/dist/cdn.min.js"></script>
     <script src="https://cdn.tailwindcss.com"></script>
@@ -12,7 +15,10 @@
 <body class="bg-gray-100 min-h-screen">
     <nav class="bg-blue-600 text-white p-4">
         <div class="container mx-auto flex justify-between items-center">
-            <a href="{% url 'catalog:list' %}" class="text-xl font-bold">TOMB</a>
+            <a href="{% url 'catalog:list' %}" class="flex items-center gap-2">
+                <img src="{% static 'logo-header.png' %}" alt="TOMB" class="h-10 w-auto">
+                <span class="text-xl font-bold">TOMB</span>
+            </a>
             <div class="flex items-center gap-4">
                 {% if user.is_authenticated %}
                     <a href="{% url 'catalog:external_search' %}" class="hover:underline">Externe Suche</a>
