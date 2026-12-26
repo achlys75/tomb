@@ -3,7 +3,7 @@
 # Usage: ./scripts/update.sh
 # Liest Konfiguration aus ~/.tomb.conf (erstellt von install.sh)
 
-set -e
+set -eo pipefail
 
 # Konfiguration laden
 CONFIG_FILE="$HOME/.tomb.conf"
@@ -15,7 +15,6 @@ fi
 
 source "$CONFIG_FILE"
 
-# Farben
 RED='\033[0;31m'
 GREEN='\033[0;32m'
 YELLOW='\033[1;33m'
@@ -29,14 +28,21 @@ log_step() { echo -e "${BLUE}[STEP]${NC} $1"; }
 
 cd "$APP_DIR"
 
+# Virtual Environment aktivieren falls vorhanden
+if [ -f "$APP_DIR/.venv/bin/activate" ]; then
+    source "$APP_DIR/.venv/bin/activate"
+    log_info "venv aktiviert: $APP_DIR/.venv"
+elif [ -f "$HOME/.venv/tomb/bin/activate" ]; then
+    source "$HOME/.venv/tomb/bin/activate"
+    log_info "venv aktiviert: $HOME/.venv/tomb"
+fi
+
 # 0. Versionsprüfung
-echo "=== Schritt 0/7: Versionsprüfung ==="
+echo "=== Schritt 0/8: Versionsprüfung ==="
 log_info "Prüfe auf Updates auf GitHub..."
 
-# Remote refs aktualisieren
 git fetch origin 2>/dev/null
 
-# Aktuellen Stand ermitteln
 LOCAL_HEAD=$(git rev-parse HEAD)
 REMOTE_HEAD=$(git rev-parse origin/main)
 LOCAL_VERSION=$(git describe --tags --abbrev=0 2>/dev/null || echo "none")
@@ -50,7 +56,6 @@ if [ "$LOCAL_HEAD" = "$REMOTE_HEAD" ]; then
     exit 0
 fi
 
-# Zeige was neu ist
 echo ""
 log_step "Neue Commits:"
 git log --oneline "$LOCAL_HEAD..$REMOTE_HEAD" | head -10
@@ -67,21 +72,22 @@ fi
 
 # 1. Backup
 echo ""
-echo "=== Schritt 1/7: Datenbank-Backup ==="
+echo "=== Schritt 1/8: Datenbank-Backup ==="
 mkdir -p "$BACKUP_DIR"
 BACKUP_FILE="$BACKUP_DIR/tomb_$(date +%Y%m%d_%H%M%S).sql.gz"
 log_info "Erstelle Backup: $BACKUP_FILE"
-pg_dump "$DB_NAME" | gzip > "$BACKUP_FILE"
-if [ $? -eq 0 ]; then
+if pg_dump --clean --if-exists "$DB_NAME" | gzip > "$BACKUP_FILE"; then
     log_info "Backup erfolgreich"
 else
     log_error "Backup fehlgeschlagen! Abbruch."
+    rm -f "$BACKUP_FILE"
     exit 1
 fi
 
 # 2. Git Status
 echo ""
-echo "=== Schritt 2/7: Git Status ==="
+echo "=== Schritt 2/8: Git Status ==="
+STASHED=0
 if [ -n "$(git status --porcelain)" ]; then
     log_warn "Uncommitted Änderungen:"
     git status --short
@@ -93,14 +99,16 @@ if [ -n "$(git status --porcelain)" ]; then
     fi
     log_info "Stashe lokale Änderungen..."
     git stash
+    STASHED=1
 fi
 
 # 3. Git Pull
 echo ""
-echo "=== Schritt 3/7: Git Pull ==="
+echo "=== Schritt 3/8: Git Pull ==="
 log_info "Hole neueste Änderungen..."
 if ! git pull; then
     log_error "Git Pull fehlgeschlagen!"
+    [ "$STASHED" = "1" ] && git stash pop
     log_info "Rollback: gunzip -c $BACKUP_FILE | psql $DB_NAME"
     exit 1
 fi
@@ -108,9 +116,24 @@ fi
 NEW_VERSION=$(git describe --tags --abbrev=0 2>/dev/null || echo "none")
 log_info "Jetzt auf Version: $NEW_VERSION"
 
-# 4. Migrationen
+# Stash zurückholen
+if [ "$STASHED" = "1" ]; then
+    log_info "Hole gestashte Änderungen zurück..."
+    git stash pop || log_warn "stash pop hatte Konflikte - bitte manuell prüfen"
+fi
+
+# 4. Requirements
 echo ""
-echo "=== Schritt 4/7: Migrationen ==="
+echo "=== Schritt 4/8: Requirements ==="
+if [ -f "$APP_DIR/requirements.txt" ]; then
+    log_info "Installiere Requirements..."
+    pip install -q -r "$APP_DIR/requirements.txt"
+    log_info "Requirements aktuell"
+fi
+
+# 5. Migrationen
+echo ""
+echo "=== Schritt 5/8: Migrationen ==="
 PENDING=$(python manage.py showmigrations --plan 2>/dev/null | grep -c '^\[ \]' || true)
 if [ "$PENDING" -gt 0 ] 2>/dev/null; then
     log_warn "$PENDING ausstehende Migrationen"
@@ -124,15 +147,15 @@ else
     log_info "Keine neuen Migrationen"
 fi
 
-# 5. Static Files
+# 6. Static Files
 echo ""
-echo "=== Schritt 5/7: Static Files ==="
+echo "=== Schritt 6/8: Static Files ==="
 python manage.py collectstatic --noinput -v 0
 log_info "Static Files aktualisiert"
 
-# 6. Server Restart
+# 7. Server Restart
 echo ""
-echo "=== Schritt 6/7: Server Restart ==="
+echo "=== Schritt 7/8: Server Restart ==="
 if [ -f "$PID_FILE" ]; then
     log_info "Stoppe Gunicorn (PID: $(cat $PID_FILE))..."
     kill -HUP $(cat "$PID_FILE") 2>/dev/null || true
@@ -149,9 +172,9 @@ log_info "Starte Gunicorn auf Port $PORT..."
 gunicorn tomb.wsgi:application --bind 0.0.0.0:$PORT --daemon --pid "$PID_FILE"
 sleep 3
 
-# 7. Health Check
+# 8. Health Check
 echo ""
-echo "=== Schritt 7/7: Health Check ==="
+echo "=== Schritt 8/8: Health Check ==="
 HTTP_CODE=$(curl -s -o /dev/null -w "%{http_code}" http://localhost:$PORT/ 2>/dev/null || echo "000")
 if echo "$HTTP_CODE" | grep -qE "200|301|302"; then
     log_info "Server läuft (HTTP $HTTP_CODE)"
