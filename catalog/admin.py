@@ -1,5 +1,7 @@
 from django.contrib import admin
-from .models import Media, MediaItem, Genre, RPCDetail, BookDetail, MediaUsage, MediaLoan, ExternalReference
+from .models import (Media, MediaItem, Genre, RPCDetail, BookDetail, FilmDetail,
+                     SerieDetail, MusikDetail, BoardGameDetail, VideospielDetail,
+                     MediaUsage, MediaLoan, ExternalReference)
 
 
 @admin.register(Genre)
@@ -67,3 +69,34 @@ class ExternalReferenceAdmin(admin.ModelAdmin):
     list_display = ['media', 'source', 'external_id', 'last_synced']
     list_filter = ['source', 'last_synced']
     search_fields = ['media__title', 'external_id']
+
+
+@admin.register(FilmDetail)
+class FilmDetailAdmin(admin.ModelAdmin):
+    list_display = ['media', 'director', 'release_year']
+    search_fields = ['media__title', 'director']
+
+
+@admin.register(SerieDetail)
+class SerieDetailAdmin(admin.ModelAdmin):
+    list_display = ['media', 'network', 'seasons', 'release_year']
+    search_fields = ['media__title', 'network']
+
+
+@admin.register(MusikDetail)
+class MusikDetailAdmin(admin.ModelAdmin):
+    list_display = ['media', 'artist', 'label', 'release_year']
+    search_fields = ['media__title', 'artist']
+
+
+@admin.register(BoardGameDetail)
+class BoardGameDetailAdmin(admin.ModelAdmin):
+    list_display = ['media', 'min_players', 'max_players', 'playtime_minutes']
+    search_fields = ['media__title']
+
+
+@admin.register(VideospielDetail)
+class VideospielDetailAdmin(admin.ModelAdmin):
+    list_display = ['media', 'platform', 'developer', 'release_year']
+    list_filter = ['platform']
+    search_fields = ['media__title', 'developer', 'publisher']
