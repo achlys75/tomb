@@ -176,3 +176,32 @@ class MediaLoan(models.Model):
     
     def __str__(self):
         return f"{self.media.title} an {self.borrower_name} ({self.get_status_display()})"
+
+
+class ExternalSource(models.TextChoices):
+    """Externe Datenquellen"""
+    RPGGEEK = 'rpggeek', 'RPGGeek'
+    BOARDGAMEGEEK = 'bgg', 'BoardGameGeek'
+    DISCOGS = 'discogs', 'Discogs'
+    MUSICBRAINZ = 'musicbrainz', 'MusicBrainz'
+    OPENLIBRARY = 'openlibrary', 'OpenLibrary'
+    IGDB = 'igdb', 'IGDB'
+
+
+class ExternalReference(models.Model):
+    """Verknüpfung zu externen Datenbank-Einträgen"""
+    media = models.ForeignKey(Media, on_delete=models.CASCADE, related_name='external_refs', verbose_name='Medium')
+    source = models.CharField(max_length=20, choices=ExternalSource.choices, verbose_name='Quelle')
+    external_id = models.CharField(max_length=100, verbose_name='Externe ID')
+    external_url = models.URLField(blank=True, verbose_name='Externe URL')
+    last_synced = models.DateTimeField(null=True, blank=True, verbose_name='Zuletzt synchronisiert')
+    sync_data = models.JSONField(default=dict, blank=True, verbose_name='Sync-Daten')
+    created_at = models.DateTimeField(auto_now_add=True)
+    
+    class Meta:
+        unique_together = ['media', 'source']
+        verbose_name = 'Externe Referenz'
+        verbose_name_plural = 'Externe Referenzen'
+    
+    def __str__(self):
+        return f"{self.media.title} - {self.get_source_display()}: {self.external_id}"
