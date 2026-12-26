@@ -23,6 +23,48 @@ DETAIL_FORM_MAP = {
 }
 
 
+GENRE_ROOT_MAP = {
+    'buch': ['Belletristik', 'Sachbuch', 'Kinder- und Jugendbuch', 'Lyrik', 'Drama', 'Comic und Manga'],
+    'ebook': ['Belletristik', 'Sachbuch', 'Kinder- und Jugendbuch', 'Lyrik', 'Drama', 'Comic und Manga'],
+    'hoerbuch': ['Belletristik', 'Sachbuch', 'Kinder- und Jugendbuch', 'Lyrik', 'Drama', 'Comic und Manga'],
+    'film': ['Film und Serie'],
+    'serie': ['Film und Serie'],
+    'musik': ['Musik'],
+    'rpg': ['Rollenspiel'],
+    'brettspiel': ['Brettspiel'],
+    'videospiel': ['Videospiel'],
+}
+
+
+def _get_genre_options():
+    """Alle Genres als flache Liste mit vollem Pfad und Wurzel-Hauptgruppe."""
+    options = []
+    for g in Genre.objects.all().select_related('parent', 'parent__parent'):
+        root = g
+        while root.parent_id:
+            root = root.parent
+        options.append({
+            'id': str(g.id),
+            'path': str(g),
+            'root': root.name,
+        })
+    options.sort(key=lambda o: o['path'])
+    return options
+
+
+def _genre_form_context(form, media=None):
+    if media is not None and not form.is_bound:
+        selected = [str(g.id) for g in media.genres.all()]
+    else:
+        value = form['genres'].value()
+        selected = [str(x) for x in value] if value else []
+    return {
+        'genre_options': _get_genre_options(),
+        'selected_genre_ids': selected,
+        'genre_root_map': GENRE_ROOT_MAP,
+    }
+
+
 def _get_detail_forms(data=None, media=None):
     """Instanziiere alle Detail-Formulare (eines pro Relation)."""
     forms = {}
@@ -132,6 +174,7 @@ def media_create(request):
 
     context = {'form': form, 'media_types': MediaType.choices, **detail_forms}
     context.update(_form_context(request.user))
+    context.update(_genre_form_context(form))
     return render(request, 'catalog/media_form.html', context)
 
 
@@ -173,6 +216,7 @@ def media_edit(request, pk):
 
     context = {'form': form, 'media': media, 'media_types': MediaType.choices, **detail_forms}
     context.update(_form_context(request.user))
+    context.update(_genre_form_context(form, media))
     return render(request, 'catalog/media_form.html', context)
 
 
