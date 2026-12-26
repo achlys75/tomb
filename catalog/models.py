@@ -179,9 +179,6 @@ class ExternalSource(models.TextChoices):
     RPGGEEK = 'rpggeek', 'RPGGeek'
     BOARDGAMEGEEK = 'bgg', 'BoardGameGeek'
     DISCOGS = 'discogs', 'Discogs'
-    MUSICBRAINZ = 'musicbrainz', 'MusicBrainz'
-    OPENLIBRARY = 'openlibrary', 'OpenLibrary'
-    IGDB = 'igdb', 'IGDB'
 
 
 class ExternalReference(models.Model):
