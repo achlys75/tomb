@@ -33,7 +33,7 @@ class BGGClient:
             headers['Authorization'] = f'Bearer {self.token}'
         
         req = urllib.request.Request(url, headers=headers)
-        with urllib.request.urlopen(req) as response:
+        with urllib.request.urlopen(req, timeout=15) as response:
             return response.read()
     
     def search(self, query, type='boardgame'):
@@ -101,7 +101,7 @@ class RPGGeekClient(BGGClient):
         super().__init__(base_url='https://rpggeek.com', token=token)
     
     def search_rpg(self, query):
-        return self.search(query, type='rpg')
+        return self.search(query, type='rpgitem')
     
     def search_item(self, query):
         return self.search(query, type='rpgitem')
