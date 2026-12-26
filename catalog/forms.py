@@ -1,33 +1,46 @@
 from django import forms
-from .models import Media, MediaItem, Genre, RPCDetail, BookDetail, MediaUsage, MediaLoan
+from .models import (Media, MediaItem, Genre, RPCDetail, BookDetail, FilmDetail,
+                     SerieDetail, MusikDetail, BoardGameDetail, VideospielDetail,
+                     MediaUsage, MediaLoan)
 
 
 class MediaForm(forms.ModelForm):
     class Meta:
         model = Media
-        fields = ['title', 'original_title', 'media_type', 'genres', 'description', 'franchise', 
-                  'purchase_date', 'purchase_price', 'location', 'condition',
-                  'is_digital', 'is_physical']
+        fields = ['title', 'original_title', 'media_type', 'genres', 'description', 'franchise',
+                  'purchase_date', 'purchase_price', 'location', 'condition', 'condition_notes',
+                  'drm', 'is_digital', 'is_physical']
         widgets = {
             'description': forms.Textarea(attrs={'rows': 4}),
+            'condition_notes': forms.Textarea(attrs={'rows': 2}),
             'genres': forms.CheckboxSelectMultiple(),
+            'purchase_date': forms.DateInput(attrs={'type': 'date'}),
+            'franchise': forms.TextInput(attrs={'list': 'franchise-list', 'autocomplete': 'off'}),
+            'location': forms.TextInput(attrs={'list': 'location-list', 'autocomplete': 'off'}),
         }
+
+
+class GenreForm(forms.ModelForm):
+    class Meta:
+        model = Genre
+        fields = ['name', 'parent']
 
 
 class MediaItemForm(forms.ModelForm):
     class Meta:
         model = MediaItem
-        fields = ['parent_item', 'item_type', 'title', 'description', 'location', 'condition']
+        fields = ['parent_item', 'item_type', 'title', 'description', 'location', 'condition', 'condition_notes']
         widgets = {
             'description': forms.Textarea(attrs={'rows': 3}),
+            'condition_notes': forms.Textarea(attrs={'rows': 2}),
+            'location': forms.TextInput(attrs={'list': 'location-list', 'autocomplete': 'off'}),
         }
-    
+
     def __init__(self, *args, **kwargs):
         media = kwargs.pop('media', None)
         super().__init__(*args, **kwargs)
         if media:
             qs = MediaItem.objects.filter(media=media)
-            # Bei Bearbeitung: sich selbst und eigene Nachkommen ausschließen (Zirkelbezug)
             if self.instance and self.instance.pk:
                 exclude_ids = {self.instance.pk}
                 frontier = [self.instance.pk]
@@ -41,10 +54,8 @@ class MediaItemForm(forms.ModelForm):
 
 
 class RPCDetailForm(forms.ModelForm):
-    # Pflichtfelder nicht als HTML-required rendern, da das Formular
-    # je nach Medientyp per JavaScript ein-/ausgeblendet wird.
     use_required_attribute = False
-    
+
     class Meta:
         model = RPCDetail
         fields = ['system', 'edition', 'category']
@@ -52,10 +63,53 @@ class RPCDetailForm(forms.ModelForm):
 
 class BookDetailForm(forms.ModelForm):
     use_required_attribute = False
-    
+
     class Meta:
         model = BookDetail
         fields = ['author', 'isbn', 'pages', 'publisher', 'publication_year', 'read_date', 'rating']
+        widgets = {
+            'read_date': forms.DateInput(attrs={'type': 'date'}),
+        }
+
+
+class FilmDetailForm(forms.ModelForm):
+    use_required_attribute = False
+
+    class Meta:
+        model = FilmDetail
+        fields = ['director', 'duration_minutes', 'fsk', 'studio', 'release_year']
+
+
+class SerieDetailForm(forms.ModelForm):
+    use_required_attribute = False
+
+    class Meta:
+        model = SerieDetail
+        fields = ['creator', 'network', 'seasons', 'episodes', 'release_year', 'end_year']
+
+
+class MusikDetailForm(forms.ModelForm):
+    use_required_attribute = False
+
+    class Meta:
+        model = MusikDetail
+        fields = ['artist', 'label', 'release_year']
+
+
+class BoardGameDetailForm(forms.ModelForm):
+    use_required_attribute = False
+
+    class Meta:
+        model = BoardGameDetail
+        fields = ['min_players', 'max_players', 'playtime_minutes', 'min_age', 'designers']
+
+
+class VideospielDetailForm(forms.ModelForm):
+    use_required_attribute = False
+
+    class Meta:
+        model = VideospielDetail
+        fields = ['platform', 'developer', 'publisher', 'release_year']
 
 
 class MediaUsageForm(forms.ModelForm):
