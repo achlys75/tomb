@@ -37,12 +37,14 @@
 {% block extra_js %}
 <script>
 function toggleDetailFields() {
-    const mediaType = document.querySelector('select[name="media_type"]').value;
+    const select = document.querySelector('select[name="media_type"]');
+    if (!select) return;
+    const mediaType = select.value;
     const rpgFields = document.getElementById('rpg-fields');
     const bookFields = document.getElementById('book-fields');
     
     if (rpgFields) rpgFields.style.display = mediaType === 'rpg' ? 'block' : 'none';
-    if (bookFields) bookFields.style.display = (mediaType === 'book' || mediaType === 'roman') ? 'block' : 'none';
+    if (bookFields) bookFields.style.display = ['buch', 'ebook', 'hoerbuch'].includes(mediaType) ? 'block' : 'none';
 }
 
 document.addEventListener('DOMContentLoaded', function() {
