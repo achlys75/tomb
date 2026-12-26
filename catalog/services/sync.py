@@ -1,8 +1,8 @@
 """Sync-Service für externe Datenquellen"""
 from django.utils import timezone
-from .models import Media, ExternalReference, ExternalSource
-from .services.bgg import BGGClient, RPGGeekClient
-from .services.discogs import DiscogsClient
+from ..models import Media, ExternalReference, ExternalSource
+from .bgg import BGGClient, RPGGeekClient
+from .discogs import DiscogsClient
 
 
 class SyncService:
