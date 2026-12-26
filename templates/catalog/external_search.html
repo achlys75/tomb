@@ -1,0 +1,48 @@
+{% extends 'base.html' %}
+
+{% block title %}Externe Suche - TOMB{% endblock %}
+
+{% block content %}
+<div class="max-w-4xl mx-auto">
+    <div class="bg-white p-6 rounded-lg shadow">
+        <h1 class="text-2xl font-bold mb-4">Externe Suche</h1>
+        
+        <form method="get" class="flex gap-4 mb-6">
+            <select name="source" class="px-3 py-2 border rounded">
+                {% for value, label in sources %}
+                    <option value="{{ value }}" {% if source == value %}selected{% endif %}>{{ label }}</option>
+                {% endfor %}
+            </select>
+            <input type="text" name="q" value="{{ query }}" placeholder="Suchbegriff..." class="flex-1 px-3 py-2 border rounded">
+            <button type="submit" class="bg-blue-600 text-white px-6 py-2 rounded hover:bg-blue-700">Suchen</button>
+        </form>
+        
+        {% if results %}
+        <div class="space-y-2">
+            {% for result in results %}
+            <div class="border rounded p-4 flex justify-between items-center">
+                <div>
+                    <p class="font-bold">{{ result.name }}</p>
+                    {% if result.year %}<p class="text-sm text-gray-500">{{ result.year }}</p>{% endif %}
+                    <p class="text-sm text-gray-400">ID: {{ result.id }}</p>
+                </div>
+                <form method="post" action="{% url 'catalog:external_ref_add' 0 %}" class="flex gap-2">
+                    {% csrf_token %}
+                    <input type="hidden" name="source" value="{{ source }}">
+                    <input type="hidden" name="external_id" value="{{ result.id }}">
+                    <input type="hidden" name="external_url" value="">
+                    <select name="media_pk" class="px-2 py-1 border rounded text-sm">
+                        <option value="">Medium wählen...</option>
+                        <!-- Wird per JavaScript gefüllt -->
+                    </select>
+                    <button type="submit" class="bg-green-600 text-white px-3 py-1 rounded text-sm hover:bg-green-700">Verknüpfen</button>
+                </form>
+            </div>
+            {% endfor %}
+        </div>
+        {% elif query %}
+        <p class="text-gray-500">Keine Ergebnisse gefunden.</p>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}
