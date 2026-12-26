@@ -76,7 +76,7 @@ echo "=== Schritt 1/8: Datenbank-Backup ==="
 mkdir -p "$BACKUP_DIR"
 BACKUP_FILE="$BACKUP_DIR/tomb_$(date +%Y%m%d_%H%M%S).sql.gz"
 log_info "Erstelle Backup: $BACKUP_FILE"
-if pg_dump --clean --if-exists "$DB_NAME" | gzip > "$BACKUP_FILE"; then
+if pg_dump --schema=public --clean --if-exists "$DB_NAME" | gzip > "$BACKUP_FILE"; then
     log_info "Backup erfolgreich"
 else
     log_error "Backup fehlgeschlagen! Abbruch."
