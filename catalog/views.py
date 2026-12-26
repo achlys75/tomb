@@ -279,12 +279,45 @@ def external_search(request):
         except Exception as e:
             messages.error(request, f'Fehler bei der Suche: {e}')
     
+    # Eigene Medien für VerknüpfungDropdown
+    my_media = Media.objects.filter(owner=request.user).order_by('title')
+    
     return render(request, 'catalog/external_search.html', {
         'query': query,
         'source': source,
         'sources': ExternalSource.choices,
         'results': results,
+        'my_media': my_media,
     })
+
+
+@login_required
+def external_ref_add_from_search(request):
+    """Externe Referenz aus der Suche heraus zu Medium hinzufügen"""
+    from .models import ExternalReference
+    
+    if request.method == 'POST':
+        media_pk = request.POST.get('media_pk')
+        source = request.POST.get('source')
+        external_id = request.POST.get('external_id')
+        external_url = request.POST.get('external_url', '')
+        
+        if media_pk and source and external_id:
+            media = get_object_or_404(Media, pk=media_pk, owner=request.user)
+            ExternalReference.objects.update_or_create(
+                media=media,
+                source=source,
+                defaults={
+                    'external_id': external_id,
+                    'external_url': external_url,
+                }
+            )
+            messages.success(request, f'Referenz zu "{media.title}" hinzugefügt.')
+            return redirect('catalog:detail', pk=media.pk)
+        
+        messages.error(request, 'Bitte Medium auswählen.')
+    
+    return redirect('catalog:external_search')
 
 
 @login_required
