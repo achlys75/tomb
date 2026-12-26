@@ -166,6 +166,12 @@
                         <span class="ml-2 px-2 py-0.5 rounded text-xs {% if loan.status == 'out' %}bg-orange-200 text-orange-800{% elif loan.status == 'overdue' %}bg-red-200 text-red-800{% else %}bg-green-200 text-green-800{% endif %}">{{ loan.get_status_display }}</span>
                         <p class="text-gray-600">Verliehen: {{ loan.loan_date }}{% if loan.due_date %} bis {{ loan.due_date }}{% endif %}{% if loan.return_date %} | Zurück: {{ loan.return_date }}{% endif %}</p>
                         {% if loan.notes %}<p class="text-gray-600">{{ loan.notes }}</p>{% endif %}
+                        {% if loan.status == 'out' %}
+                        <form method="post" action="{% url 'catalog:loan_return' media.pk loan.pk %}" class="mt-2">
+                            {% csrf_token %}
+                            <button type="submit" class="bg-green-600 text-white px-3 py-1 rounded text-sm hover:bg-green-700">Rückgabe erfassen</button>
+                        </form>
+                        {% endif %}
                     </div>
                     {% endfor %}
                 </div>
