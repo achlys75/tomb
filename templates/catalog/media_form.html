@@ -2,6 +2,10 @@
 
 {% block title %}{% if media %}Bearbeiten{% else %}Neues Medium{% endif %} - TOMB{% endblock %}
 
+{% block extra_head %}
+<link href="https://cdn.jsdelivr.net/npm/tom-select@2.3.1/dist/css/tom-select.bootstrap5.css" rel="stylesheet">
+{% endblock %}
+
 {% block content %}
 <div class="max-w-2xl mx-auto">
     <div class="bg-white p-6 rounded-lg shadow">
@@ -16,12 +20,26 @@
             {% endif %}
 
             {% for field in form %}
+                {% if field.name == 'genres' %}
+                <div class="mb-3">
+                    <label for="genre-select" class="block mb-1">Genres</label>
+                    <select name="genres" id="genre-select" multiple class="w-full">
+                        {% for g in genre_options %}
+                        <option value="{{ g.id }}" data-root="{{ g.root }}" {% if g.id in selected_genre_ids %}selected{% endif %}>{{ g.path }}</option>
+                        {% endfor %}
+                    </select>
+                    <p class="text-gray-500 text-sm mt-1">
+                        Tippen zum Suchen, z.B. "Steampunk". Angezeigt werden Genres passend zum Medientyp, mit vollem Pfad. Mehrfachauswahl möglich.
+                        <a href="{% url 'catalog:genre_list' %}" class="text-blue-600 hover:underline">Genres verwalten</a>
+                    </p>
+                    {% for error in field.errors %}
+                        <span class="text-red-600 text-sm">{{ error }}</span>
+                    {% endfor %}
+                </div>
+                {% else %}
                 <p class="mb-3">
                     {{ field.label_tag }}
                     {{ field }}
-                    {% if field.name == 'genres' %}
-                        <a href="{% url 'catalog:genre_list' %}" class="text-blue-600 text-sm hover:underline ml-2">Genres verwalten</a>
-                    {% endif %}
                     {% if field.name == 'drm' %}
                         <span class="text-gray-500 text-sm"> (nur bei digitalen Medien)</span>
                     {% endif %}
@@ -32,6 +50,7 @@
                         <span class="text-red-600 text-sm">{{ error }}</span>
                     {% endfor %}
                 </p>
+                {% endif %}
             {% endfor %}
 
             <div id="rpg-fields" class="mt-4 p-4 bg-purple-50 rounded detail-section" style="display:none">
@@ -77,9 +96,11 @@
 <datalist id="location-list">
     {% for l in locations %}<option value="{{ l }}">{% endfor %}
 </datalist>
+{{ genre_root_map|json_script:"genre-root-map" }}
 {% endblock %}
 
 {% block extra_js %}
+<script src="https://cdn.jsdelivr.net/npm/tom-select@2.3.1/dist/js/tom-select.complete.min.js"></script>
 <script>
 const detailMap = {
     'rpg': 'rpg-fields',
@@ -93,6 +114,35 @@ const detailMap = {
     'videospiel': 'videospiel-fields'
 };
 
+// --- Genre-Auswahl mit Tom Select ---
+const rootMap = JSON.parse(document.getElementById('genre-root-map').textContent);
+const genreSelectEl = document.getElementById('genre-select');
+const allGenreOptions = [];
+genreSelectEl.querySelectorAll('option').forEach(opt => {
+    allGenreOptions.push({ value: opt.value, text: opt.textContent, root: opt.dataset.root });
+});
+
+let genreTs = null;
+
+function currentGenreRoots() {
+    const select = document.querySelector('select[name="media_type"]');
+    return rootMap[select ? select.value : ''] || null;
+}
+
+function applyGenreFilter() {
+    if (!genreTs) return;
+    const roots = currentGenreRoots();
+    const selected = genreTs.getValue();
+    genreTs.clearOptions();
+    allGenreOptions.forEach(o => {
+        // Vorschläge nach Medientyp filtern; bereits Gewähltes bleibt immer verfügbar
+        if (!roots || roots.includes(o.root) || selected.includes(o.value)) {
+            genreTs.addOption({ value: o.value, text: o.text, root: o.root });
+        }
+    });
+    genreTs.setValue(selected);
+}
+
 function toggleDetailFields() {
     const select = document.querySelector('select[name="media_type"]');
     if (!select) return;
@@ -105,9 +155,24 @@ function toggleDetailFields() {
             field.disabled = !active;
         });
     });
+    applyGenreFilter();
 }
 
 document.addEventListener('DOMContentLoaded', function() {
+    genreTs = new TomSelect('#genre-select', {
+        plugins: ['remove_button'],
+        placeholder: 'Genre suchen, z.B. Steampunk...',
+        maxOptions: 500,
+        render: {
+            option: function(data, escape) {
+                return '<div class="py-1 px-2 cursor-pointer">' + escape(data.text) + '</div>';
+            },
+            item: function(data, escape) {
+                return '<div class="inline-block bg-blue-100 text-blue-800 rounded px-2 py-0.5 mr-1 mb-1 text-sm">' + escape(data.text) + '</div>';
+            }
+        }
+    });
+
     const select = document.querySelector('select[name="media_type"]');
     if (select) {
         select.addEventListener('change', toggleDetailFields);
