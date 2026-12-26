@@ -51,11 +51,13 @@ REMOTE_VERSION=$(git describe --tags origin/main --abbrev=0 2>/dev/null || echo 
 echo "  Lokal:  $LOCAL_VERSION ($LOCAL_HEAD)"
 echo "  Remote: $REMOTE_VERSION ($REMOTE_HEAD)"
 
+UP_TO_DATE=0
 if [ "$LOCAL_HEAD" = "$REMOTE_HEAD" ]; then
-    log_info "Already up to date. Nichts zu tun."
-    exit 0
+    log_info "Code already up to date. Pruefe trotzdem Migrationen."
+    UP_TO_DATE=1
 fi
 
+if [ "$UP_TO_DATE" = "0" ]; then
 echo ""
 log_step "Neue Commits:"
 git log --oneline "$LOCAL_HEAD..$REMOTE_HEAD" | head -10
@@ -68,6 +70,7 @@ echo
 if [[ $REPLY =~ ^[Nn]$ ]]; then
     log_info "Abgebrochen."
     exit 0
+fi
 fi
 
 # 1. Backup
@@ -105,12 +108,14 @@ fi
 # 3. Git Pull
 echo ""
 echo "=== Schritt 3/8: Git Pull ==="
+if [ "$UP_TO_DATE" = "0" ]; then
 log_info "Hole neueste Änderungen..."
 if ! git pull; then
     log_error "Git Pull fehlgeschlagen!"
     [ "$STASHED" = "1" ] && git stash pop
     log_info "Rollback: gunzip -c $BACKUP_FILE | psql $DB_NAME"
     exit 1
+fi
 fi
 
 NEW_VERSION=$(git describe --tags --abbrev=0 2>/dev/null || echo "none")
