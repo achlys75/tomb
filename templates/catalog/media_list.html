@@ -9,13 +9,19 @@
         <form method="get" 
               hx-get="{% url 'catalog:list' %}" 
               hx-target="#media-list" 
-              hx-trigger="keyup changed delay:300ms from:input[name='search'], change from:select[name='type']"
-              class="flex gap-4">
-            <input type="text" name="search" placeholder="Suche..." value="{{ current_search }}" class="flex-1 px-3 py-2 border rounded">
+              hx-trigger="keyup changed delay:300ms from:input[name='search'], change from:select"
+              class="flex flex-wrap gap-4">
+            <input type="text" name="search" placeholder="Suche..." value="{{ current_search }}" class="flex-1 min-w-48 px-3 py-2 border rounded">
             <select name="type" class="px-3 py-2 border rounded">
                 <option value="">Alle Typen</option>
                 {% for value, label in media_types %}
                     <option value="{{ value }}" {% if current_type == value %}selected{% endif %}>{{ label }}</option>
+                {% endfor %}
+            </select>
+            <select name="genre" class="px-3 py-2 border rounded">
+                <option value="">Alle Genres</option>
+                {% for genre in genres %}
+                    <option value="{{ genre.id }}" {% if current_genre == genre.id|stringformat:"s" %}selected{% endif %}>{{ genre.name }}</option>
                 {% endfor %}
             </select>
             <button type="submit" class="bg-blue-600 text-white px-4 py-2 rounded hover:bg-blue-700">Filtern</button>
