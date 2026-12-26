@@ -16,6 +16,7 @@ urlpatterns = [
     path('media/<int:pk>/loan/', views.loan_add, name='loan_add'),
     # External sync
     path('external/search/', views.external_search, name='external_search'),
+    path('external/add-from-search/', views.external_ref_add_from_search, name='external_ref_add_from_search'),
     path('media/<int:pk>/external/add/', views.external_ref_add, name='external_ref_add'),
     path('media/<int:pk>/external/<int:ref_pk>/delete/', views.external_ref_delete, name='external_ref_delete'),
     path('media/<int:pk>/sync/', views.media_sync, name='media_sync'),
