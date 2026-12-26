@@ -135,6 +135,45 @@
             {% endif %}
         </div>
         
+                <!-- Usage History -->
+        <div class="mb-4">
+            <h2 class="text-xl font-bold mb-2">Nutzungshistorie</h2>
+            {% if media.usage.all %}
+                <div class="space-y-2">
+                    {% for usage in media.usage.all %}
+                    <div class="border rounded p-3 text-sm">
+                        <span class="font-bold">{{ usage.get_usage_type_display }}</span>
+                        <span class="text-gray-500 ml-2">{{ usage.usage_date }}</span>
+                        {% if usage.session_info %}<p class="text-gray-600">{{ usage.session_info }}</p>{% endif %}
+                        {% if usage.participants %}<p class="text-gray-600">Teilnehmer: {{ usage.participants }}</p>{% endif %}
+                        {% if usage.notes %}<p class="text-gray-600">{{ usage.notes }}</p>{% endif %}
+                    </div>
+                    {% endfor %}
+                </div>
+            {% else %}
+                <p class="text-gray-500 text-sm">Keine Nutzungen erfasst.</p>
+            {% endif %}
+        </div>
+        
+        <!-- Loans -->
+        <div class="mb-4">
+            <h2 class="text-xl font-bold mb-2">Verleihe</h2>
+            {% if media.loans.all %}
+                <div class="space-y-2">
+                    {% for loan in media.loans.all %}
+                    <div class="border rounded p-3 text-sm {% if loan.status == 'out' %}border-orange-300 bg-orange-50{% endif %}">
+                        <span class="font-bold">{{ loan.borrower_name }}</span>
+                        <span class="ml-2 px-2 py-0.5 rounded text-xs {% if loan.status == 'out' %}bg-orange-200 text-orange-800{% elif loan.status == 'overdue' %}bg-red-200 text-red-800{% else %}bg-green-200 text-green-800{% endif %}">{{ loan.get_status_display }}</span>
+                        <p class="text-gray-600">Verliehen: {{ loan.loan_date }}{% if loan.due_date %} bis {{ loan.due_date }}{% endif %}{% if loan.return_date %} | Zurück: {{ loan.return_date }}{% endif %}</p>
+                        {% if loan.notes %}<p class="text-gray-600">{{ loan.notes }}</p>{% endif %}
+                    </div>
+                    {% endfor %}
+                </div>
+            {% else %}
+                <p class="text-gray-500 text-sm">Keine Verleihe.</p>
+            {% endif %}
+        </div>
+        
         <div class="flex gap-2 mt-6">
             <a href="{% url 'catalog:usage_add' media.pk %}" class="bg-purple-600 text-white px-4 py-2 rounded hover:bg-purple-700">Nutzung hinzufügen</a>
             <a href="{% url 'catalog:loan_add' media.pk %}" class="bg-orange-600 text-white px-4 py-2 rounded hover:bg-orange-700">Verleihen</a>
