@@ -97,3 +97,7 @@ MEDIA_ROOT = BASE_DIR / 'media'
 LOGIN_URL = 'login'
 LOGIN_REDIRECT_URL = 'catalog:list'
 LOGOUT_REDIRECT_URL = 'login'
+
+# External API Tokens
+BGG_TOKEN = os.environ.get('BGG_TOKEN', '')
+DISCOGS_TOKEN = os.environ.get('DISCOGS_TOKEN', '')
