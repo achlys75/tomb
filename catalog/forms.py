@@ -26,17 +26,33 @@ class MediaItemForm(forms.ModelForm):
         media = kwargs.pop('media', None)
         super().__init__(*args, **kwargs)
         if media:
-            # Nur Items desselben Mediums als Parent erlauben
-            self.fields['parent_item'].queryset = MediaItem.objects.filter(media=media)
+            qs = MediaItem.objects.filter(media=media)
+            # Bei Bearbeitung: sich selbst und eigene Nachkommen ausschließen (Zirkelbezug)
+            if self.instance and self.instance.pk:
+                exclude_ids = {self.instance.pk}
+                frontier = [self.instance.pk]
+                while frontier:
+                    children = MediaItem.objects.filter(parent_item_id__in=frontier).values_list('id', flat=True)
+                    new = [c for c in children if c not in exclude_ids]
+                    exclude_ids.update(new)
+                    frontier = new
+                qs = qs.exclude(pk__in=exclude_ids)
+            self.fields['parent_item'].queryset = qs
 
 
 class RPCDetailForm(forms.ModelForm):
+    # Pflichtfelder nicht als HTML-required rendern, da das Formular
+    # je nach Medientyp per JavaScript ein-/ausgeblendet wird.
+    use_required_attribute = False
+    
     class Meta:
         model = RPCDetail
         fields = ['system', 'edition', 'category']
 
 
 class BookDetailForm(forms.ModelForm):
+    use_required_attribute = False
+    
     class Meta:
         model = BookDetail
         fields = ['author', 'isbn', 'pages', 'publisher', 'publication_year', 'read_date', 'rating']
