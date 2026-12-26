@@ -39,7 +39,7 @@ class Migration(migrations.Migration):
                 ('purchase_date', models.DateField(blank=True, null=True, verbose_name='Akquisitionsdatum')),
                 ('purchase_price', models.DecimalField(blank=True, decimal_places=2, max_digits=10, null=True, verbose_name='Preis')),
                 ('location', models.CharField(blank=True, max_length=255, verbose_name='Standort')),
-                ('condition', models.CharField(blank=True, max_length=50, blank=True, verbose_name='Zustand')),
+                ('condition', models.CharField(blank=True, max_length=50, verbose_name='Zustand')),
                 ('is_digital', models.BooleanField(default=False, verbose_name='Digital')),
                 ('is_physical', models.BooleanField(default=True, verbose_name='Physisch')),
                 ('created_at', models.DateTimeField(auto_now_add=True)),
