@@ -4,6 +4,21 @@
 
 {% block extra_head %}
 <link href="https://cdn.jsdelivr.net/npm/tom-select@2.3.1/dist/css/tom-select.bootstrap5.css" rel="stylesheet">
+<style>
+    .ts-wrapper { position: relative; }
+    .ts-dropdown {
+        position: absolute;
+        z-index: 60;
+        background: #ffffff;
+        border: 1px solid #d1d5db;
+        border-radius: 0.375rem;
+        box-shadow: 0 10px 15px -3px rgba(0,0,0,0.15);
+        color: #111827;
+    }
+    .ts-dropdown .option { background: #ffffff; color: #111827; }
+    .ts-dropdown .option:hover,
+    .ts-dropdown .option.active { background: #dbeafe; color: #111827; }
+</style>
 {% endblock %}
 
 {% block content %}
@@ -28,10 +43,19 @@
                         <option value="{{ g.id }}" data-root="{{ g.root }}" {% if g.id in selected_genre_ids %}selected{% endif %}>{{ g.path }}</option>
                         {% endfor %}
                     </select>
-                    <p class="text-gray-500 text-sm mt-1">
+                    <p id="genre-help" class="text-gray-500 text-sm mt-1">
                         Tippen zum Suchen, z.B. "Steampunk". Angezeigt werden Genres passend zum Medientyp, mit vollem Pfad. Mehrfachauswahl möglich.
                         <a href="{% url 'catalog:genre_list' %}" class="text-blue-600 hover:underline">Genres verwalten</a>
                     </p>
+                    {% for error in field.errors %}
+                        <span class="text-red-600 text-sm">{{ error }}</span>
+                    {% endfor %}
+                </div>
+                {% elif field.name == 'drm' %}
+                <div class="mb-3" id="drm-field">
+                    {{ field.label_tag }}
+                    {{ field }}
+                    <p class="text-gray-500 text-sm">Nur bei digitalen Medien.</p>
                     {% for error in field.errors %}
                         <span class="text-red-600 text-sm">{{ error }}</span>
                     {% endfor %}
@@ -40,9 +64,6 @@
                 <p class="mb-3">
                     {{ field.label_tag }}
                     {{ field }}
-                    {% if field.name == 'drm' %}
-                        <span class="text-gray-500 text-sm"> (nur bei digitalen Medien)</span>
-                    {% endif %}
                     {% if field.help_text %}
                         <span class="helptext text-gray-500 text-sm">{{ field.help_text }}</span>
                     {% endif %}
@@ -156,6 +177,21 @@ function toggleDetailFields() {
         });
     });
     applyGenreFilter();
+    toggleDrm();
+}
+
+function toggleDrm() {
+    const digital = document.querySelector('input[name="is_digital"]');
+    const typeSelect = document.querySelector('select[name="media_type"]');
+    const drmField = document.getElementById('drm-field');
+    if (!drmField) return;
+    const isEbook = typeSelect && typeSelect.value === 'ebook';
+    const show = (digital && digital.checked) || isEbook;
+    drmField.style.display = show ? 'block' : 'none';
+    if (!show) {
+        const drmSelect = drmField.querySelector('select');
+        if (drmSelect) drmSelect.value = '';
+    }
 }
 
 document.addEventListener('DOMContentLoaded', function() {
@@ -163,6 +199,14 @@ document.addEventListener('DOMContentLoaded', function() {
         plugins: ['remove_button'],
         placeholder: 'Genre suchen, z.B. Steampunk...',
         maxOptions: 500,
+        onDropdownOpen: function() {
+            const help = document.getElementById('genre-help');
+            if (help) help.style.display = 'none';
+        },
+        onDropdownClose: function() {
+            const help = document.getElementById('genre-help');
+            if (help) help.style.display = '';
+        },
         render: {
             option: function(data, escape) {
                 return '<div class="py-1 px-2 cursor-pointer">' + escape(data.text) + '</div>';
@@ -177,6 +221,10 @@ document.addEventListener('DOMContentLoaded', function() {
     if (select) {
         select.addEventListener('change', toggleDetailFields);
         toggleDetailFields();
+    }
+    const digitalCheckbox = document.querySelector('input[name="is_digital"]');
+    if (digitalCheckbox) {
+        digitalCheckbox.addEventListener('change', toggleDrm);
     }
 });
 </script>
