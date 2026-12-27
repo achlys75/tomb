@@ -40,6 +40,15 @@ class DRMType(models.TextChoices):
     OTHER = 'other', 'Sonstiges'
 
 
+class Currency(models.TextChoices):
+    """Währungen für Preisangaben"""
+    EUR = 'EUR', 'Euro (EUR)'
+    USD = 'USD', 'US-Dollar (USD)'
+    GBP = 'GBP', 'Britisches Pfund (GBP)'
+    CHF = 'CHF', 'Schweizer Franken (CHF)'
+    JPY = 'JPY', 'Japanischer Yen (JPY)'
+
+
 class Genre(models.Model):
     """Gattung/Genre (Many-to-Many zu Media)"""
     name = models.CharField(max_length=100, verbose_name='Name')
@@ -73,6 +82,7 @@ class Media(models.Model):
     owner = models.ForeignKey(User, on_delete=models.CASCADE, related_name='media', verbose_name='Besitzer')
     purchase_date = models.DateField(null=True, blank=True, verbose_name='Akquisitionsdatum')
     purchase_price = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True, verbose_name='Preis')
+    currency = models.CharField(max_length=3, choices=Currency.choices, default=Currency.EUR, verbose_name='Währung')
     location = models.CharField(max_length=255, blank=True, verbose_name='Standort')
     condition = models.CharField(max_length=20, choices=Condition.choices, blank=True, verbose_name='Zustand')
     condition_notes = models.TextField(blank=True, verbose_name='Mängel / Anmerkungen zum Zustand')
@@ -224,6 +234,16 @@ class VideospielDetail(models.Model):
 
     def __str__(self):
         return f"{self.media.title} - {self.platform}"
+
+
+class UserSettings(models.Model):
+    """Benutzerspezifische Einstellungen"""
+    user = models.OneToOneField(User, on_delete=models.CASCADE, related_name='settings')
+    default_currency = models.CharField(max_length=3, choices=Currency.choices,
+                                        default=Currency.EUR, verbose_name='Standardwährung')
+
+    def __str__(self):
+        return f"Einstellungen von {self.user.username}"
 
 
 class MediaUsage(models.Model):
