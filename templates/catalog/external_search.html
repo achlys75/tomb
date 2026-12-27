@@ -1,29 +1,31 @@
 {% extends 'base.html' %}
+{% load i18n %}
 
-{% block title %}Externe Suche - TOMB{% endblock %}
+{% block title %}{% trans "External search" %} - TOMB{% endblock %}
 
 {% block content %}
 <div class="max-w-4xl mx-auto">
     <div class="bg-white p-6 rounded-lg shadow">
-        <h1 class="text-2xl font-bold mb-4">Externe Suche</h1>
-        
+        <h1 class="text-2xl font-bold mb-4">{% trans "External search" %}</h1>
+
         <form method="get" class="flex gap-4 mb-6">
             <select name="source" class="px-3 py-2 border rounded">
                 {% for value, label in sources %}
                     <option value="{{ value }}" {% if source == value %}selected{% endif %}>{{ label }}</option>
                 {% endfor %}
             </select>
-            <input type="text" name="q" value="{{ query }}" placeholder="Suchbegriff..." class="flex-1 px-3 py-2 border rounded">
-            <button type="submit" class="bg-blue-600 text-white px-6 py-2 rounded hover:bg-blue-700">Suchen</button>
+            <input type="text" name="q" value="{{ query }}" placeholder="{% trans 'Search term...' %}" class="flex-1 px-3 py-2 border rounded">
+            <button type="submit" class="bg-blue-600 text-white px-6 py-2 rounded hover:bg-blue-700">{% trans "Search" %}</button>
         </form>
-        
+
         {% if results %}
         <div class="space-y-2">
             {% for result in results %}
             <div class="border rounded p-4">
                 <div class="flex justify-between items-start mb-2">
                     <div>
-                        <p class="font-bold">{% firstof result.name result.title "Unbekannter Titel" %}</p>
+                        {% trans "Unknown title" as unknown_title %}
+                        <p class="font-bold">{% firstof result.name result.title unknown_title %}</p>
                         {% if result.year %}<p class="text-sm text-gray-500">{{ result.year }}</p>{% endif %}
                         <p class="text-sm text-gray-400">ID: {{ result.id }}</p>
                     </div>
@@ -33,18 +35,18 @@
                     <input type="hidden" name="source" value="{{ source }}">
                     <input type="hidden" name="external_id" value="{{ result.id }}">
                     <select name="media_pk" class="flex-1 px-2 py-1 border rounded text-sm" required>
-                        <option value="">Medium wählen...</option>
+                        <option value="">{% trans "Select medium..." %}</option>
                         {% for m in my_media %}
                             <option value="{{ m.pk }}">{{ m.title }} ({{ m.get_media_type_display }})</option>
                         {% endfor %}
                     </select>
-                    <button type="submit" class="bg-green-600 text-white px-3 py-1 rounded text-sm hover:bg-green-700">Verknüpfen</button>
+                    <button type="submit" class="bg-green-600 text-white px-3 py-1 rounded text-sm hover:bg-green-700">{% trans "Link" %}</button>
                 </form>
             </div>
             {% endfor %}
         </div>
         {% elif query %}
-        <p class="text-gray-500">Keine Ergebnisse gefunden.</p>
+        <p class="text-gray-500">{% trans "No results found." %}</p>
         {% endif %}
     </div>
 </div>
