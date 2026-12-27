@@ -68,6 +68,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 {% endfor %}
             </select>
             <select name="genre" id="genre-filter" class="px-3 py-2 border rounded" data-placeholder="{% trans 'Filter genres, e.g. Steampunk...' %}">
+                <option value="">{% trans "All genres" %}</option>
                 {% for g in genre_options %}
                     <option value="{{ g.id }}" {% if current_genre == g.id %}selected{% endif %}>{{ g.path }}</option>
                 {% endfor %}

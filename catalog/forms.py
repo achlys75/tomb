@@ -8,7 +8,31 @@ from .models import (Media, MediaItem, Genre, GenreTranslation, RPCDetail, BookD
 from .genre_utils import get_genre_tree
 
 
-class MediaForm(forms.ModelForm):
+class TOMBFormMixin:
+    iso_date_fields = ()
+    non_negative_fields = ()
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        for field_name in self.iso_date_fields:
+            field = self.fields.get(field_name)
+            if field is not None:
+                field.input_formats = ['%Y-%m-%d']
+                field.widget.attrs['type'] = 'date'
+
+    def clean(self):
+        cleaned = super().clean()
+        for field_name in self.non_negative_fields:
+            value = cleaned.get(field_name)
+            if value is not None and value < 0:
+                self.add_error(field_name, _('Value must be zero or greater.'))
+        return cleaned
+
+
+class MediaForm(TOMBFormMixin, forms.ModelForm):
+    iso_date_fields = ('purchase_date',)
+    non_negative_fields = ('purchase_price',)
+
     class Meta:
         model = Media
         fields = ['title', 'original_title', 'media_type', 'genres', 'description', 'franchise',
@@ -18,7 +42,7 @@ class MediaForm(forms.ModelForm):
             'description': forms.Textarea(attrs={'rows': 4}),
             'condition_notes': forms.Textarea(attrs={'rows': 2}),
             'genres': forms.SelectMultiple(attrs={'id': 'genre-select'}),
-            'purchase_date': forms.DateInput(attrs={'type': 'date'}),
+            'purchase_date': forms.DateInput(attrs={'type': 'date'}, format='%Y-%m-%d'),
             'franchise': forms.TextInput(attrs={'list': 'franchise-list', 'autocomplete': 'off'}),
             'location': forms.TextInput(attrs={'list': 'location-list', 'autocomplete': 'off'}),
         }
@@ -174,18 +198,21 @@ class RPCDetailForm(forms.ModelForm):
         fields = ['system', 'edition', 'category']
 
 
-class BookDetailForm(forms.ModelForm):
+class BookDetailForm(TOMBFormMixin, forms.ModelForm):
+    iso_date_fields = ('read_date',)
+    non_negative_fields = ('pages', 'publication_year', 'rating')
     use_required_attribute = False
 
     class Meta:
         model = BookDetail
         fields = ['author', 'isbn', 'pages', 'publisher', 'publication_year', 'read_date', 'rating']
         widgets = {
-            'read_date': forms.DateInput(attrs={'type': 'date'}),
+            'read_date': forms.DateInput(attrs={'type': 'date'}, format='%Y-%m-%d'),
         }
 
 
-class FilmDetailForm(forms.ModelForm):
+class FilmDetailForm(TOMBFormMixin, forms.ModelForm):
+    non_negative_fields = ('duration_minutes', 'release_year')
     use_required_attribute = False
 
     class Meta:
@@ -193,7 +220,8 @@ class FilmDetailForm(forms.ModelForm):
         fields = ['director', 'duration_minutes', 'fsk', 'studio', 'release_year']
 
 
-class SerieDetailForm(forms.ModelForm):
+class SerieDetailForm(TOMBFormMixin, forms.ModelForm):
+    non_negative_fields = ('seasons', 'episodes', 'release_year', 'end_year')
     use_required_attribute = False
 
     class Meta:
@@ -201,7 +229,8 @@ class SerieDetailForm(forms.ModelForm):
         fields = ['creator', 'network', 'seasons', 'episodes', 'release_year', 'end_year']
 
 
-class MusikDetailForm(forms.ModelForm):
+class MusikDetailForm(TOMBFormMixin, forms.ModelForm):
+    non_negative_fields = ('release_year',)
     use_required_attribute = False
 
     class Meta:
@@ -209,7 +238,8 @@ class MusikDetailForm(forms.ModelForm):
         fields = ['artist', 'label', 'release_year']
 
 
-class BoardGameDetailForm(forms.ModelForm):
+class BoardGameDetailForm(TOMBFormMixin, forms.ModelForm):
+    non_negative_fields = ('min_players', 'max_players', 'playtime_minutes', 'min_age')
     use_required_attribute = False
 
     class Meta:
@@ -217,7 +247,8 @@ class BoardGameDetailForm(forms.ModelForm):
         fields = ['min_players', 'max_players', 'playtime_minutes', 'min_age', 'designers']
 
 
-class VideospielDetailForm(forms.ModelForm):
+class VideospielDetailForm(TOMBFormMixin, forms.ModelForm):
+    non_negative_fields = ('release_year',)
     use_required_attribute = False
 
     class Meta:
@@ -225,22 +256,34 @@ class VideospielDetailForm(forms.ModelForm):
         fields = ['platform', 'developer', 'publisher', 'release_year']
 
 
-class MediaUsageForm(forms.ModelForm):
+class MediaUsageForm(TOMBFormMixin, forms.ModelForm):
+    iso_date_fields = ('usage_date',)
+
     class Meta:
         model = MediaUsage
         fields = ['usage_type', 'usage_date', 'session_info', 'participants', 'notes']
         widgets = {
-            'usage_date': forms.DateInput(attrs={'type': 'date'}),
+            'usage_date': forms.DateInput(attrs={'type': 'date'}, format='%Y-%m-%d'),
             'notes': forms.Textarea(attrs={'rows': 3}),
         }
 
 
-class MediaLoanForm(forms.ModelForm):
+class MediaLoanForm(TOMBFormMixin, forms.ModelForm):
+    iso_date_fields = ('loan_date', 'due_date')
+
     class Meta:
         model = MediaLoan
         fields = ['borrower_name', 'borrower_contact', 'loan_date', 'due_date', 'notes']
         widgets = {
-            'loan_date': forms.DateInput(attrs={'type': 'date'}),
-            'due_date': forms.DateInput(attrs={'type': 'date'}),
+            'loan_date': forms.DateInput(attrs={'type': 'date'}, format='%Y-%m-%d'),
+            'due_date': forms.DateInput(attrs={'type': 'date'}, format='%Y-%m-%d'),
             'notes': forms.Textarea(attrs={'rows': 3}),
         }
+
+    def clean(self):
+        cleaned = super().clean()
+        loan_date = cleaned.get('loan_date')
+        due_date = cleaned.get('due_date')
+        if loan_date and due_date and due_date < loan_date:
+            self.add_error('due_date', _('The due date must not be before the loan date.'))
+        return cleaned

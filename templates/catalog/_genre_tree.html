@@ -2,10 +2,7 @@
 <ul class="space-y-2">
     {% for entry in entries %}
     <li class="relative border border-gray-200 rounded p-3 bg-white">
-        <form method="post" action="{% url 'catalog:genre_delete' entry.genre.pk %}" class="absolute top-3 right-3">
-            {% csrf_token %}
-            <button type="submit" class="text-red-600 hover:underline text-sm">{% trans "Delete" %}</button>
-        </form>
+        <a href="{% url 'catalog:genre_delete' entry.genre.pk %}" class="absolute top-3 right-3 text-red-600 hover:underline text-sm">{% trans "Delete" %}</a>
         {% if entry.children %}
         <details>
             <summary class="cursor-pointer select-none pr-16 {% if entry.depth == 0 %}font-bold{% endif %}">{{ entry.name }}</summary>
