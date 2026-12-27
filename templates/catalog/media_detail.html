@@ -44,7 +44,7 @@
             <h2 class="text-xl font-bold mb-2">{% trans "General information" %}</h2>
             <div class="text-gray-700 space-y-1">
                 {% if media.purchase_date %}<p><strong>{% trans "Purchase date:" %}</strong> {{ media.purchase_date }}</p>{% endif %}
-                {% if media.purchase_price %}<p><strong>{% trans "Price:" %}</strong> {{ media.purchase_price }} {{ media.currency }}</p>{% endif %}
+                {% if media.purchase_price is not None %}<p><strong>{% trans "Price:" %}</strong> {{ media.purchase_price }} {{ media.currency }}</p>{% endif %}
                 {% if media.location %}<p><strong>{% trans "Location:" %}</strong> {{ media.location }}</p>{% endif %}
                 {% if media.condition %}<p><strong>{% trans "Condition:" %}</strong> {{ media.get_condition_display }}</p>{% endif %}
                 {% if media.condition_notes %}<p><strong>{% trans "Defects / notes:" %}</strong> {{ media.condition_notes }}</p>{% endif %}
@@ -242,7 +242,7 @@
                         <p class="text-gray-600">{% trans "Loaned:" %} {{ loan.loan_date }}{% if loan.due_date %} {% trans "until" %} {{ loan.due_date }}{% endif %}{% if loan.return_date %} | {% trans "Returned:" %} {{ loan.return_date }}{% endif %}</p>
                         {% if loan.borrower_contact %}<p class="text-gray-600">{% trans "Contact:" %} {{ loan.borrower_contact }}</p>{% endif %}
                         {% if loan.notes %}<p class="text-gray-600">{{ loan.notes }}</p>{% endif %}
-                        {% if loan.status == 'out' %}
+                        {% if loan.status == 'out' or loan.status == 'overdue' %}
                         <form method="post" action="{% url 'catalog:loan_return' media.pk loan.pk %}" class="mt-2">
                             {% csrf_token %}
                             <button type="submit" class="bg-green-600 text-white px-3 py-1 rounded text-sm hover:bg-green-700">{% trans "Record return" %}</button>

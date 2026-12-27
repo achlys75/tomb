@@ -75,6 +75,10 @@ msgid "All types"
 msgstr "Alle Typen"
 
 #: templates/catalog/media_list.html
+msgid "All genres"
+msgstr "Alle Genres"
+
+#: templates/catalog/media_list.html
 msgid "Filter"
 msgstr "Filtern"
 
@@ -2218,15 +2222,15 @@ msgstr "Abgebrochen."
 msgid "%(old_count)d old genres deleted, %(created)d created."
 msgstr "%(old_count)d alte Genres gelöscht, %(created)d neu angelegt."
 
-#: templates/registration/password_reset.html
+#: templates/registration/password_reset_form.html
 msgid "Reset password"
 msgstr "Passwort zurücksetzen"
 
-#: templates/registration/password_reset.html
+#: templates/registration/password_reset_form.html
 msgid "Enter your email address. You will receive a link to reset your password."
 msgstr "Gib deine E-Mail-Adresse ein. Du erhältst einen Link zum Zurücksetzen."
 
-#: templates/registration/password_reset.html
+#: templates/registration/password_reset_form.html
 msgid "Request link"
 msgstr "Link anfordern"
 
@@ -2341,3 +2345,11 @@ msgstr "Prähistorisch"
 #: catalog/management/commands/seed_genres.py
 msgid "War"
 msgstr "Krieg"
+
+#: catalog/forms.py
+msgid "Value must be zero or greater."
+msgstr "Der Wert muss null oder größer sein."
+
+#: catalog/forms.py
+msgid "The due date must not be before the loan date."
+msgstr "Das Rückgabedatum darf nicht vor dem Ausleihdatum liegen."

@@ -476,7 +476,12 @@ def external_ref_add_from_search(request):
         external_url = request.POST.get('external_url', '')
 
         if media_pk and source and external_id:
-            media = get_object_or_404(Media, pk=media_pk, owner=request.user)
+            try:
+                media_pk_int = int(media_pk)
+            except (TypeError, ValueError):
+                messages.error(request, _('Please select a medium.'))
+                return redirect('catalog:external_search')
+            media = get_object_or_404(Media, pk=media_pk_int, owner=request.user)
             obj, created = ExternalReference.objects.update_or_create(
                 media=media,
                 source=source,
