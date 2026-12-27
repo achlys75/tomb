@@ -2350,6 +2350,26 @@ msgstr "Krieg"
 msgid "Value must be zero or greater."
 msgstr "Der Wert muss null oder größer sein."
 
-#: catalog/forms.py
+#: catalog/models.py
 msgid "The due date must not be before the loan date."
 msgstr "Das Rückgabedatum darf nicht vor dem Ausleihdatum liegen."
+
+#: catalog/models.py
+msgid "The return date must not be before the loan date."
+msgstr "Das tatsächliche Rückgabedatum darf nicht vor dem Ausleihdatum liegen."
+
+#: catalog/models.py
+msgid "An item cannot be its own parent."
+msgstr "Ein Element kann nicht sein eigenes übergeordnetes Element sein."
+
+#: catalog/models.py
+msgid "The parent hierarchy must not contain cycles."
+msgstr "Die Hierarchie der übergeordneten Elemente darf keine Zyklen enthalten."
+
+#: catalog/models.py
+msgid "The parent item must belong to the same medium."
+msgstr "Das übergeordnete Element muss zum selben Medium gehören."
+
+#: catalog/models.py
+msgid "Children of an item must belong to the same medium."
+msgstr "Untergeordnete Elemente müssen zum selben Medium gehören."

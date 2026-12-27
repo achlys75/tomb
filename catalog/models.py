@@ -1,4 +1,5 @@
 from django.conf import settings
+from django.core.exceptions import ValidationError
 from django.db import models
 from django.contrib.auth.models import User
 from django.utils.translation import gettext, gettext_lazy as _, get_language
@@ -65,6 +66,11 @@ class Genre(models.Model):
         verbose_name_plural = _('Genres')
         constraints = [
             models.UniqueConstraint(fields=['name', 'parent'], name='unique_genre_name_parent'),
+            models.UniqueConstraint(
+                fields=['name'],
+                condition=models.Q(parent__isnull=True),
+                name='unique_root_genre_name',
+            ),
         ]
 
     def display_name(self):
@@ -192,6 +198,59 @@ class MediaItem(models.Model):
         ordering = ['title']
         verbose_name = _('Item')
         verbose_name_plural = _('Items')
+        constraints = [
+            models.CheckConstraint(
+                check=(
+                    models.Q(parent_item__isnull=True)
+                    | ~models.Q(parent_item=models.F('id'))
+                ),
+                name='item_parent_not_self',
+            ),
+        ]
+
+    def clean(self):
+        super().clean()
+        if self.pk is not None and self.media_id is not None:
+            invalid_child = MediaItem.objects.filter(
+                parent_item_id=self.pk,
+            ).exclude(media_id=self.media_id).first()
+            if invalid_child is not None:
+                raise ValidationError(
+                    _('Children of an item must belong to the same medium.')
+                )
+
+        parent_id = self.parent_item_id
+        if parent_id is None:
+            return
+
+        if self.pk is not None and parent_id == self.pk:
+            raise ValidationError({
+                'parent_item': _('An item cannot be its own parent.'),
+            })
+
+        visited = {self.pk} if self.pk is not None else set()
+        current_id = parent_id
+        while current_id is not None:
+            if current_id in visited:
+                raise ValidationError({
+                    'parent_item': _('The parent hierarchy must not contain cycles.'),
+                })
+            visited.add(current_id)
+            parent = MediaItem.objects.filter(pk=current_id).first()
+            if parent is None:
+                # The foreign-key validation reports a missing parent.
+                return
+            if self.media_id is not None and parent.media_id != self.media_id:
+                raise ValidationError({
+                    'parent_item': _('The parent item must belong to the same medium.'),
+                })
+            current_id = parent.parent_item_id
+
+    def save(self, *args, **kwargs):
+        # ModelForm validation alone can be bypassed by direct ORM calls.
+        # Database constraints and the PostgreSQL trigger remain authoritative.
+        self.clean()
+        super().save(*args, **kwargs)
 
     def __str__(self):
         return f"{self.title} ({self.get_item_type_display()})"
@@ -345,6 +404,37 @@ class MediaLoan(models.Model):
         ordering = ['-loan_date']
         verbose_name = _('Loan')
         verbose_name_plural = _('Loans')
+        constraints = [
+            models.CheckConstraint(
+                check=(
+                    models.Q(due_date__isnull=True)
+                    | models.Q(due_date__gte=models.F('loan_date'))
+                ),
+                name='loan_due_date_gte_loan_date',
+            ),
+            models.CheckConstraint(
+                check=(
+                    models.Q(return_date__isnull=True)
+                    | models.Q(return_date__gte=models.F('loan_date'))
+                ),
+                name='loan_return_date_gte_loan_date',
+            ),
+        ]
+
+    def clean(self):
+        super().clean()
+        if self.loan_date and self.due_date and self.due_date < self.loan_date:
+            raise ValidationError({
+                'due_date': _('The due date must not be before the loan date.'),
+            })
+        if self.loan_date and self.return_date and self.return_date < self.loan_date:
+            raise ValidationError({
+                'return_date': _('The return date must not be before the loan date.'),
+            })
+
+    def save(self, *args, **kwargs):
+        self.clean()
+        super().save(*args, **kwargs)
 
     def __str__(self):
         return gettext('%(title)s to %(borrower)s (%(status)s)') % {

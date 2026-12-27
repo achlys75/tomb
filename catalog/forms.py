@@ -176,7 +176,11 @@ class MediaItemForm(forms.ModelForm):
     def __init__(self, *args, **kwargs):
         media = kwargs.pop('media', None)
         super().__init__(*args, **kwargs)
-        if media:
+        if media is not None:
+            # Model validation also runs outside the form, so keep the media
+            # relation available while the form validates the parent hierarchy.
+            if self.instance.media_id is None:
+                self.instance.media = media
             qs = MediaItem.objects.filter(media=media)
             if self.instance and self.instance.pk:
                 exclude_ids = {self.instance.pk}
@@ -279,11 +283,3 @@ class MediaLoanForm(TOMBFormMixin, forms.ModelForm):
             'due_date': forms.DateInput(attrs={'type': 'date'}, format='%Y-%m-%d'),
             'notes': forms.Textarea(attrs={'rows': 3}),
         }
-
-    def clean(self):
-        cleaned = super().clean()
-        loan_date = cleaned.get('loan_date')
-        due_date = cleaned.get('due_date')
-        if loan_date and due_date and due_date < loan_date:
-            self.add_error('due_date', _('The due date must not be before the loan date.'))
-        return cleaned

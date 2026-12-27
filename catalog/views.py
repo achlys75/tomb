@@ -1,6 +1,8 @@
 import subprocess
 
 from django.conf import settings as django_settings
+from django.core.exceptions import ValidationError
+from django.db import transaction
 from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib.auth.decorators import login_required
 from django.contrib import messages
@@ -207,14 +209,15 @@ def media_create(request):
             active = DETAIL_FORM_MAP.get(media_type)
             detail_valid = detail_forms[active[0]].is_valid() if active else True
             if detail_valid:
-                media = form.save(commit=False)
-                media.owner = request.user
-                media.save()
-                form.save_m2m()
-                if active:
-                    detail = detail_forms[active[0]].save(commit=False)
-                    detail.media = media
-                    detail.save()
+                with transaction.atomic():
+                    media = form.save(commit=False)
+                    media.owner = request.user
+                    media.save()
+                    form.save_m2m()
+                    if active:
+                        detail = detail_forms[active[0]].save(commit=False)
+                        detail.media = media
+                        detail.save()
                 messages.success(request, _('Medium created.'))
                 return redirect('catalog:detail', pk=media.pk)
     else:
@@ -241,22 +244,23 @@ def media_edit(request, pk):
             active_attr = active[2] if active else None
             detail_valid = detail_forms[active[0]].is_valid() if active else True
             if detail_valid:
-                form.save()
-                seen = set()
-                for key, (name, form_class, attr) in DETAIL_FORM_MAP.items():
-                    if attr in seen:
-                        continue
-                    seen.add(attr)
-                    existing = getattr(media, attr, None)
-                    if attr == active_attr:
-                        if existing:
-                            detail_forms[name].save()
-                        else:
-                            d = detail_forms[name].save(commit=False)
-                            d.media = media
-                            d.save()
-                    elif existing:
-                        existing.delete()
+                with transaction.atomic():
+                    form.save()
+                    seen = set()
+                    for key, (name, form_class, attr) in DETAIL_FORM_MAP.items():
+                        if attr in seen:
+                            continue
+                        seen.add(attr)
+                        existing = getattr(media, attr, None)
+                        if attr == active_attr:
+                            if existing:
+                                detail_forms[name].save()
+                            else:
+                                d = detail_forms[name].save(commit=False)
+                                d.media = media
+                                d.save()
+                        elif existing:
+                            existing.delete()
                 messages.success(request, _('Medium updated.'))
                 return redirect('catalog:detail', pk=media.pk)
     else:
@@ -333,9 +337,13 @@ def item_create(request, pk):
         if form.is_valid():
             item = form.save(commit=False)
             item.media = media
-            item.save()
-            messages.success(request, _('Item added.'))
-            return redirect('catalog:detail', pk=media.pk)
+            try:
+                item.save()
+            except ValidationError as error:
+                form.add_error(None, error)
+            else:
+                messages.success(request, _('Item added.'))
+                return redirect('catalog:detail', pk=media.pk)
     else:
         form = MediaItemForm(media=media)
 
@@ -353,9 +361,13 @@ def item_edit(request, pk, item_pk):
     if request.method == 'POST':
         form = MediaItemForm(request.POST, instance=item, media=media)
         if form.is_valid():
-            form.save()
-            messages.success(request, _('Item updated.'))
-            return redirect('catalog:detail', pk=media.pk)
+            try:
+                form.save()
+            except ValidationError as error:
+                form.add_error(None, error)
+            else:
+                messages.success(request, _('Item updated.'))
+                return redirect('catalog:detail', pk=media.pk)
     else:
         form = MediaItemForm(instance=item, media=media)
 
@@ -410,9 +422,13 @@ def loan_add(request, pk):
         if form.is_valid():
             loan = form.save(commit=False)
             loan.media = media
-            loan.save()
-            messages.success(request, _('Loan added.'))
-            return redirect('catalog:detail', pk=media.pk)
+            try:
+                loan.save()
+            except ValidationError as error:
+                form.add_error(None, error)
+            else:
+                messages.success(request, _('Loan added.'))
+                return redirect('catalog:detail', pk=media.pk)
     else:
         form = MediaLoanForm()
 
@@ -429,8 +445,13 @@ def loan_return(request, pk, loan_pk):
     if request.method == 'POST':
         loan.return_date = timezone.now().date()
         loan.status = 'returned'
-        loan.save()
-        messages.success(request, _('Return recorded.'))
+        try:
+            loan.save()
+        except ValidationError as error:
+            for message in error.messages:
+                messages.error(request, message)
+        else:
+            messages.success(request, _('Return recorded.'))
     return redirect('catalog:detail', pk=media.pk)
 
 
