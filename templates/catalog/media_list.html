@@ -11,6 +11,11 @@ document.addEventListener('DOMContentLoaded', function() {
         placeholder: 'Genre filtern, z.B. Steampunk...',
         allowEmptyOption: true,
         maxOptions: 500,
+        onChange: function() {
+            // HTMX-Trigger zuverlaessig bediefen
+            document.getElementById('genre-filter')
+                .dispatchEvent(new Event('change', { bubbles: true }));
+        },
         render: {
             option: function(data, escape) {
                 return '<div class="py-1 px-2 cursor-pointer">' + escape(data.text) + '</div>';
