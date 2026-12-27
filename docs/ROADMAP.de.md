@@ -14,8 +14,16 @@ Grundlage ist der geprüfte [Code-Stand 49d45d1](https://github.com/achlys75/tom
 Aktuell ist Django 6.1.4 die stabile Version. Django 6.2 LTS befindet sich noch in Entwicklung; die finale Veröffentlichung ist laut offizieller Roadmap für April 2027 geplant ([Django Download](https://www.djangoproject.com/download/), [Django 6.2 Roadmap](https://www.djangoproject.com/download/6.2/roadmap/)).
 
 - Ab 0.2.0 wird die jeweils aktuelle stabile Django-6.1.x-Version verwendet und durch eine Lockdatei reproduzierbar festgelegt. Die Anforderungsgrenze lautet dann `Django>=6.1,<6.2`.
-- Vor 1.0.0 erfolgt der Wechsel auf Django 6.2 LTS mit `Django>=6.2,<6.3`.
-- Django 5.2 LTS ist nicht mehr das Ziel. Ein Upgrade auf 6.2 wird erst nach dessen finaler Veröffentlichung eingeplant.
+- Django 5.2 LTS ist nicht mehr das Ziel.
+- Die spätere Migration auf Django 6.2 LTS ist ein eigenes Arbeitspaket und unabhängig von TOMB 1.0.0. Sie ist weder Voraussetzung noch Bestandteil dieses Releases.
+
+## DEBUG und Testversionen
+
+- Offizielle Versionen verwenden immer `DEBUG=False`, unabhängig von einer geraden oder ungeraden Patchnummer.
+- Prereleases benötigen `DEBUG=True` nicht. Automatisierte Tests und Staging-Systeme sollen ebenfalls mit `DEBUG=False` sowie Logging und Fehlerberichten laufen.
+- `DEBUG=True` ist nur vorübergehend für Diagnosen auf einer lokalen oder isolierten, nicht öffentlich erreichbaren Testinstallation zulässig.
+- Die Einstellung wird nicht automatisch aus der Versionsnummer abgeleitet. Eine Testversion wie `0.1.1-beta.1` darf auf der isolierten Testinstanz `DEBUG=True` verwenden. Offizielle Versionen wie `0.1.1` und `0.1.2` verwenden immer `DEBUG=False`.
+- Django warnt vor detaillierten Fehlerseiten mit Umgebungsinformationen im Debug-Modus ([Django Settings](https://docs.djangoproject.com/en/6.1/ref/settings/)).
 
 ## 0.1.x: Patchversionen für Stabilisierung
 
@@ -38,19 +46,22 @@ Abnahme: Update und Backup-Wiederherstellung laufen auf einem PostgreSQL-Testsys
 - Auf die aktuelle stabile Django-6.1.x-Version umstellen und eine Lockdatei einführen.
 - Automatisierte PostgreSQL-Tests für Migrationen, Neuinstallation, Upgrade, Formulare, Verleih, Rechte, Besitzertrennung und Transaktionen aufbauen.
 - Browser-Tests für Genre-Filter, Login, Medienformulare und rekursive Items ergänzen.
-- CI für jeden Pull Request, GPL-Lizenzdatei und versionierte, möglichst lokal ausgelieferte JavaScript-Abhängigkeiten einrichten ([base.html](https://github.com/achlys75/tomb/blob/49d45d17ac0773edc069cb52ae3eed22a9369a29/templates/base.html)).
+- CI für jeden Pull Request und versionierte, möglichst lokal ausgelieferte JavaScript-Abhängigkeiten einrichten ([base.html](https://github.com/achlys75/tomb/blob/49d45d17ac0773edc069cb52ae3eed22a9369a29/templates/base.html)).
+- Lizenz und Rechteinhaber klären, bevor eine `LICENSE`-Datei mit dem vollständigen Lizenztext angelegt wird.
 
 Abnahme: CI ist grün. Nutzer ohne Genre-Recht können keine globalen Genres verändern. Neuinstallation und Upgrade bestehen dieselben Tests.
 
-## 0.3.0: Nutzerkonto sowie Medien- und Genre-Import/Export
+## 0.3.0: Benutzerverwaltung sowie Medien- und Genre-Import/Export
 
+- Mehrere Nutzerkonten mit einer eigenen Verwaltungsansicht anlegen, deaktivieren und Rollen zuweisen. Django Auth und Admin bleiben die technische Grundlage, die Bedienung soll aber nicht nur über den Django-Admin erfolgen.
 - Passwort- und E-Mail-Verwaltung mit aktueller Passwortabfrage beziehungsweise E-Mail-Bestätigung.
+- Besitzertrennung und Rechte mit mindestens zwei Nutzerkonten testen.
 - Medienexport und -import als CSV und JSON mit Feldzuordnung, Vorschau, Duplikaterkennung und Fehlerbericht.
 - Die vollständige Genreliste wird ebenfalls als CSV und JSON importiert und exportiert. Erfasst werden englischer kanonischer Name, Parent-Beziehung und sämtliche `GenreTranslation`-Einträge.
 - Der Genre-Export enthält die globale Liste ohne personenbezogene Mediendaten. Der Genre-Import verändert globale Daten und erfordert deshalb ein eigenes Import-Recht.
 - Beim Genre-Import werden Baumstruktur und Übersetzungen in einer Vorschau gezeigt. Duplikate und Konflikte werden explizit aufgelöst. Neue Genres benötigen weiterhin englische und deutsche Namen.
 
-Abnahme: Medien und Genreliste durchlaufen Export und Reimport ohne ungewollte Duplikate. Genrebaum, Parent-Beziehungen und Übersetzungen bleiben erhalten. Unberechtigte Nutzer können die globale Genreliste nicht verändern.
+Abnahme: Ein Administrator kann ein zweites Konto anlegen und deaktivieren, ohne den Django-Admin zu verwenden. Nutzer sehen nur ihre eigenen Medien. Medien und Genreliste durchlaufen Export und Reimport ohne ungewollte Duplikate. Genrebaum, Parent-Beziehungen und Übersetzungen bleiben erhalten. Unberechtigte Nutzer können die globale Genreliste nicht verändern.
 
 ## 0.4.0: Kontrollierte Importe aus externen Datenbanken
 
@@ -60,14 +71,7 @@ Abnahme: Medien und Genreliste durchlaufen Export und Reimport ohne ungewollte D
 
 Abnahme: Ein externer Treffer wird erst nach sichtbarer Bestätigung als Medium angelegt. Vorhandene Medien werden nicht unkontrolliert überschrieben oder dupliziert.
 
-## 0.5.0: Kontosicherheit und tipareth.net
-
-- 2FA und Passkeys einführen.
-- Erst danach die tipareth.net-Anbindung mit klaren Rollen und Datenfreigaben umsetzen.
-
-Abnahme: Ein allein bekannt gewordenes Passwort reicht nicht für eine Kontoübernahme. Die Netzwerk-Anbindung überträgt nur ausdrücklich freigegebene Daten.
-
-## 0.6.0: PDF-Import und weitere Dateiimporte
+## 0.5.0: PDF-Import und weitere Dateiimporte
 
 - PDF-Import erst nach dem CSV-Import bauen.
 - OCR, Seitenvorschau und manuelle Bestätigung vor dem Speichern vorsehen.
@@ -75,7 +79,7 @@ Abnahme: Ein allein bekannt gewordenes Passwort reicht nicht für eine Kontoübe
 
 Abnahme: Fehlerhafte oder mehrdeutige PDF-Inhalte werden zur Prüfung angezeigt und nicht stillschweigend übernommen.
 
-## 0.7.0: Große UI-Überarbeitung
+## 0.6.0: Große UI-Überarbeitung
 
 - Konsistentes Designsystem mit wiederverwendbaren Formularen, Tabellen, Dialogen und Fehlermeldungen.
 - Zuerst Medienliste und Formulare, danach Detailansicht und Administration überarbeiten.
@@ -83,30 +87,51 @@ Abnahme: Fehlerhafte oder mehrdeutige PDF-Inhalte werden zur Prüfung angezeigt 
 
 Abnahme: Die Oberfläche verwendet einheitliche Interaktionen und bleibt auf kleinen Displays vollständig bedienbar.
 
+## 0.7.0: API und PWA
+
+- Versionierte API mit denselben Besitzer- und Rechteprüfungen wie die Webanwendung.
+- Authentifizierung für mobile Clients sowie Sync- und Konfliktkonzept für Offline-Änderungen.
+- Progressive Web App als ersten mobilen Client auf dieser API aufbauen.
+
+Abnahme: API-Tests mit mindestens zwei Nutzern bestätigen die Datentrennung. Die PWA greift nicht direkt auf die Datenbank zu. Offline-Konflikte werden sichtbar aufgelöst.
+
 ## 0.8.0: KI-Anbindung
 
+- KI erst nach API und PWA einführen.
 - Datenschutzkonzept und ausdrückliche Datenfreigabe vor jeder externen Übertragung.
 - Erste Anwendungsfälle: Metadatenvorschläge, Duplikatprüfung und Importzuordnung.
 - Kein automatisches Überschreiben vorhandener Werte durch KI.
 
 Abnahme: Kein Medium wird ohne Nutzerbestätigung durch KI verändert. Die übertragenen Daten sind vor der Übertragung sichtbar.
 
-## 0.9.0: API, PWA und Android-Beta
+## 0.9.0: Android-Beta
 
-- Versionierte API mit denselben Besitzer- und Rechteprüfungen wie die Webanwendung.
-- Authentifizierung für mobile Clients sowie Sync- und Konfliktkonzept für Offline-Änderungen.
-- Progressive Web App als optionaler Zwischenschritt und native Android-App als Beta.
+- Native Android-App auf Grundlage der stabilen API und der PWA-Erfahrungen als Beta entwickeln.
+- Mobile Authentifizierung, Sync und Offline-Konflikte vollständig testen.
 
-Abnahme: Die Android-App greift nicht direkt auf die Datenbank zu. Offline-Konflikte werden sichtbar aufgelöst statt stillschweigend überschrieben.
+Abnahme: Die Android-App greift nicht direkt auf die Datenbank zu. Rechte und Datentrennung entsprechen der Webanwendung. Offline-Konflikte werden nicht stillschweigend überschrieben.
 
-## 1.0.0: Produktivreife und Django 6.2 LTS
+## 0.10.0: Kontosicherheit und tipareth.net
 
-- Wechsel auf die dann aktuelle Django-6.2-LTS-Patchversion nach deren finaler Veröffentlichung.
+- 2FA und Passkeys erst nach den vorgenannten Funktionspaketen einführen.
+- Erst danach die tipareth.net-Anbindung mit klaren Rollen und Datenfreigaben umsetzen.
+
+Abnahme: Ein allein bekannt gewordenes Passwort reicht nicht für eine Kontoübernahme. Die Netzwerk-Anbindung überträgt nur ausdrücklich freigegebene Daten.
+
+## 1.0.0: Produktivreife
+
 - Android-App aus der Beta überführen und die vollständige Dokumentation aktualisieren.
 - Abschlussprüfung für Sicherheit, Datenschutz, Rechte, Importe und Exporte, Barrierefreiheit, Backup und Wiederherstellung.
-- Upgrade-Test von 0.9.x auf 1.0.0 mit PostgreSQL und anschließendem Restore-Test.
+- Upgrade-Test von 0.10.x auf 1.0.0 mit PostgreSQL und anschließendem Restore-Test.
+- Die zum Release-Zeitpunkt verwendete Django-Version gesondert dokumentieren. TOMB 1.0.0 ist nicht an Django 6.2 gekoppelt.
 
 Release-Blocker sind kritische Sicherheitslücken, Datenverlust, fehlgeschlagene Wiederherstellung, ungelöste Rechteprobleme und fehlerhafte Import-/Export-Rundläufe für Genres. Der Tag `v1.0.0` wird erst nach ausdrücklicher Freigabe erstellt.
+
+## Versionsunabhängige Django-6.2-Migration
+
+- Nach der finalen Veröffentlichung von Django 6.2 LTS ein separates Update mit `Django>=6.2,<6.3` vorbereiten.
+- Abhängigkeiten, Deprecations, Migrationen und das gesamte Testpaket prüfen. Backup und Wiederherstellung vor dem produktiven Umstieg testen.
+- Die passende TOMB-Version erst anhand der tatsächlichen Änderungen festlegen. Die Migration kann vor oder nach TOMB 1.0.0 erfolgen.
 
 ## Versionierung nach 1.0.0
 

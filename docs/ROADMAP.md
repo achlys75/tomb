@@ -14,8 +14,16 @@ This roadmap is based on the reviewed [code at 49d45d1](https://github.com/achly
 Django 6.1.4 is the current stable release. Django 6.2 LTS is still in development, with the final release planned for April 2027 according to the official roadmap ([Django download](https://www.djangoproject.com/download/), [Django 6.2 roadmap](https://www.djangoproject.com/download/6.2/roadmap/)).
 
 - From 0.2.0 onward, use the current stable Django 6.1.x release and pin it with a lock file. The requirement range will be `Django>=6.1,<6.2`.
-- Upgrade to Django 6.2 LTS with `Django>=6.2,<6.3` before 1.0.0.
-- Django 5.2 LTS is no longer the target. The 6.2 upgrade will be scheduled only after its final release.
+- Django 5.2 LTS is no longer the target.
+- The later migration to Django 6.2 LTS is a separate work package and is independent of TOMB 1.0.0. It is neither a prerequisite nor part of that release.
+
+## DEBUG and test versions
+
+- Official versions always use `DEBUG=False`, regardless of whether the patch number is even or odd.
+- Prereleases do not need `DEBUG=True`. Automated tests and staging systems should also run with `DEBUG=False`, logging, and error reports.
+- `DEBUG=True` is permitted only temporarily for diagnostics on a local or isolated test installation that is not publicly accessible.
+- The setting is never derived automatically from the version number. A test version such as `0.1.1-beta.1` may use `DEBUG=True` on the isolated test instance. Official versions such as `0.1.1` and `0.1.2` always use `DEBUG=False`.
+- Django warns that detailed debug error pages expose environment information ([Django settings](https://docs.djangoproject.com/en/6.1/ref/settings/)).
 
 ## 0.1.x: Stabilization patch releases
 
@@ -38,19 +46,22 @@ Acceptance: Update and backup restore succeed on a PostgreSQL test system. Inval
 - Upgrade to the current stable Django 6.1.x release and introduce a lock file.
 - Build automated PostgreSQL tests for migrations, fresh installation, upgrades, forms, loans, permissions, ownership separation, and transactions.
 - Add browser tests for the genre filter, login, media forms, and recursive items.
-- Set up CI for every pull request, add the GPL license file, and version JavaScript dependencies while serving them locally where possible ([base.html](https://github.com/achlys75/tomb/blob/49d45d17ac0773edc069cb52ae3eed22a9369a29/templates/base.html)).
+- Set up CI for every pull request and version JavaScript dependencies while serving them locally where possible ([base.html](https://github.com/achlys75/tomb/blob/49d45d17ac0773edc069cb52ae3eed22a9369a29/templates/base.html)).
+- Clarify the license and copyright holder before creating a `LICENSE` file with the complete license text.
 
 Acceptance: CI passes. Users without genre permission cannot change global genres. Fresh installations and upgrades pass the same tests.
 
-## 0.3.0: User accounts and media/genre import/export
+## 0.3.0: User administration and media/genre import/export
 
+- Provide multiple user accounts with a dedicated administration view for creating and deactivating accounts and assigning roles. Django Auth and Admin remain the technical foundation, but operation should not require the Django admin interface.
 - Add password and email management with current-password verification or email confirmation.
+- Test ownership separation and permissions with at least two user accounts.
 - Add media export and import as CSV and JSON with field mapping, preview, duplicate detection, and error reports.
 - Import and export the complete genre list as CSV and JSON as well. Include the English canonical name, parent relationship, and all `GenreTranslation` entries.
 - Genre export contains the global list without personal media data. Genre import changes global data and therefore requires a separate import permission.
 - Genre import shows the tree structure and translations in a preview. Duplicates and conflicts require explicit resolution. New genres continue to require English and German names.
 
-Acceptance: Media and the genre list complete export and reimport without unintended duplicates. Genre trees, parent relationships, and translations are preserved. Unauthorized users cannot change the global genre list.
+Acceptance: An administrator can create and deactivate a second account without using the Django admin interface. Users see only their own media. Media and the genre list complete export and reimport without unintended duplicates. Genre trees, parent relationships, and translations are preserved. Unauthorized users cannot change the global genre list.
 
 ## 0.4.0: Controlled imports from external databases
 
@@ -60,14 +71,7 @@ Acceptance: Media and the genre list complete export and reimport without uninte
 
 Acceptance: An external match becomes a medium only after visible confirmation. Existing media are not overwritten or duplicated without control.
 
-## 0.5.0: Account security and tipareth.net
-
-- Introduce 2FA and passkeys.
-- Implement the tipareth.net integration afterward with clear roles and data approvals.
-
-Acceptance: A compromised password alone is insufficient to take over an account. The network integration transmits only explicitly approved data.
-
-## 0.6.0: PDF import and additional file imports
+## 0.5.0: PDF import and additional file imports
 
 - Build PDF import after CSV import.
 - Provide OCR, page preview, and manual confirmation before saving.
@@ -75,7 +79,7 @@ Acceptance: A compromised password alone is insufficient to take over an account
 
 Acceptance: Faulty or ambiguous PDF content is presented for review and never imported silently.
 
-## 0.7.0: Major UI overhaul
+## 0.6.0: Major UI overhaul
 
 - Create a consistent design system with reusable forms, tables, dialogs, and error messages.
 - Rework the media list and forms first, followed by the detail view and administration.
@@ -83,30 +87,51 @@ Acceptance: Faulty or ambiguous PDF content is presented for review and never im
 
 Acceptance: The UI uses consistent interactions and remains fully usable on small displays.
 
+## 0.7.0: API and PWA
+
+- Build a versioned API with the same ownership and permission checks as the web application.
+- Add authentication for mobile clients and a sync and conflict strategy for offline changes.
+- Build a progressive web app as the first mobile client on this API.
+
+Acceptance: API tests with at least two users confirm data separation. The PWA does not access the database directly. Offline conflicts are resolved visibly.
+
 ## 0.8.0: AI integration
 
+- Introduce AI only after API and PWA.
 - Require a privacy concept and explicit data approval before every external transfer.
 - Initial use cases: metadata suggestions, duplicate detection, and import mapping.
 - Never allow AI to overwrite existing values automatically.
 
 Acceptance: No medium is changed by AI without user confirmation. Transferred data is visible before transmission.
 
-## 0.9.0: API, PWA, and Android beta
+## 0.9.0: Android beta
 
-- Build a versioned API with the same ownership and permission checks as the web application.
-- Add authentication for mobile clients and a sync and conflict strategy for offline changes.
-- Provide a progressive web app as an optional intermediate step and a native Android app as a beta.
+- Develop a native Android app as a beta based on the stable API and PWA experience.
+- Fully test mobile authentication, sync, and offline conflicts.
 
-Acceptance: The Android app does not access the database directly. Offline conflicts are resolved visibly rather than silently overwritten.
+Acceptance: The Android app does not access the database directly. Permissions and data separation match the web application. Offline conflicts are not silently overwritten.
 
-## 1.0.0: Production readiness and Django 6.2 LTS
+## 0.10.0: Account security and tipareth.net
 
-- Upgrade to the then-current Django 6.2 LTS patch release after its final release.
+- Introduce 2FA and passkeys only after the preceding feature packages.
+- Implement the tipareth.net integration afterward with clear roles and data approvals.
+
+Acceptance: A compromised password alone is insufficient to take over an account. The network integration transmits only explicitly approved data.
+
+## 1.0.0: Production readiness
+
 - Move the Android app out of beta and update the complete documentation.
 - Complete final reviews for security, privacy, permissions, imports and exports, accessibility, backup, and restore.
-- Test the upgrade from 0.9.x to 1.0.0 with PostgreSQL, followed by a restore test.
+- Test the upgrade from 0.10.x to 1.0.0 with PostgreSQL, followed by a restore test.
+- Document the Django version used at release time separately. TOMB 1.0.0 is not coupled to Django 6.2.
 
 Release blockers are critical security vulnerabilities, data loss, failed restores, unresolved permission problems, and faulty genre import/export round trips. The `v1.0.0` tag will be created only after explicit approval.
+
+## Django 6.2 migration independent of the TOMB version
+
+- Prepare a separate update with `Django>=6.2,<6.3` after the final release of Django 6.2 LTS.
+- Review dependencies, deprecations, migrations, and the complete test suite. Test backup and restore before the production upgrade.
+- Assign the appropriate TOMB version only after the actual changes are known. The migration can happen before or after TOMB 1.0.0.
 
 ## Versioning after 1.0.0
 
