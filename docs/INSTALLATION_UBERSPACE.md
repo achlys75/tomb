@@ -1,20 +1,22 @@
-# Installation auf Uberspace
+# Installation on Uberspace
 
-## Voraussetzungen
+English version. German: [INSTALLATION_UBERSPACE.de.md](INSTALLATION_UBERSPACE.de.md)
 
-- Uberspace Account (v8)
-- SSH-Zugang
+## Requirements
 
-## Schritt-für-Schritt
+- Uberspace account (v8)
+- SSH access
 
-### 1. Repository klonen
+## Step by step
+
+### 1. Clone the repository
 
 ```bash
 git clone https://github.com/achlys75/tomb.git ~/tomb
 cd ~/tomb
 ```
 
-### 2. Virtuelle Umgebung
+### 2. Virtual environment
 
 ```bash
 python3.11 -m venv venv
@@ -22,61 +24,59 @@ source venv/bin/activate
 pip install -r requirements.txt
 ```
 
-### 3. PostgreSQL Datenbank
+### 3. PostgreSQL database
 
 ```bash
-# Zusätzliche Datenbank für Tomb erstellen
 uberspace tool postgresql database add tomb
-
-# Kredit geben
 uberspace tool postgresql user grant tomb --database tomb
 ```
 
-### 4. Konfiguration
+### 4. Configuration
 
 ```bash
 cp .env.example .env
 nano .env
 ```
 
-Setze:
+Set:
 
 ```
-DJANGO_SECRET_KEY=<generiere-mit-python>
+DJANGO_SECRET_KEY=<generate-with-python>
 DEBUG=False
-DJANGO_ALLOWED_HOSTS=localhost,127.0.0.1,deinedomain.uberspace.de
-CSRF_TRUSTED_ORIGINS=https://deinedomain.uberspace.de
+DJANGO_ALLOWED_HOSTS=localhost,127.0.0.1,yourdomain.uberspace.de
+CSRF_TRUSTED_ORIGINS=https://yourdomain.uberspace.de
 
-DB_NAME=<deinuser>_tomb
-DB_USER=<deinuser>
-DB_PASSWORD=<dein-db-passwort>
+DB_NAME=<youruser>_tomb
+DB_USER=<youruser>
+DB_PASSWORD=<your-db-password>
 DB_HOST=localhost
 DB_PORT=5432
 ```
 
-### 5. Migrationen
+### 5. Migrations
 
 ```bash
 python manage.py migrate
 python manage.py createsuperuser
+python manage.py seed_genres
 python manage.py collectstatic
 ```
 
-### 6. Gunicorn starten
+### 6. Start Gunicorn
 
-Wichtig: Binde auf `0.0.0.0`, nicht `127.0.0.1`!
+Important: bind to `0.0.0.0`, not `127.0.0.1`!
 
 ```bash
 gunicorn tomb.wsgi:application --bind 0.0.0.0:8001 --daemon
 ```
 
-### 7. Web-Backend konfigurieren
+### 7. Configure the web backend
 
 ```bash
-uberspace web backend add deinedomain.uberspace.de/ port 8001
+uberspace web backend add yourdomain.uberspace.de/ port 8001
 ```
 
-Prüfe:
+Check:
 
 ```bash
 uberspace web backend list
@@ -84,22 +84,66 @@ uberspace web backend list
 
 ### 8. Test
 
-Öffne https://deinedomain.uberspace.de im Browser.
+Open https://yourdomain.uberspace.de in your browser.
+
+## Updates, backups and releases (scripts)
+
+The `scripts/` directory contains helper scripts for daily operation.
+
+### Initial configuration
+
+```bash
+bash ~/tomb/scripts/install.sh
+```
+
+Asks for database name, port and domain, then writes the configuration to
+`~/.tomb.conf`. An existing `.env` is not overwritten.
+
+### Update
+
+```bash
+~/tomb/scripts/update.sh
+```
+
+Process: version check against GitHub, database backup to `~/backups/tomb/`,
+`git pull`, requirements, migrations, static files, Gunicorn restart,
+health check. On failure the script aborts and prints the backup path for a
+manual rollback:
+
+```bash
+gunzip -c ~/backups/tomb/tomb_<date>.sql.gz | psql <DB_NAME>
+```
+
+Note: the backup only covers the `public` schema (Django tables).
+
+### Release
+
+```bash
+bash ~/tomb/scripts/release.sh v0.2.0
+```
+
+Creates an annotated Git tag and pushes it. Turn it into a release on GitHub
+(Releases, then Draft a new release and pick the tag).
+Semantic versioning: vMAJOR.MINOR.PATCH.
+
+### Genre seed list
+
+See [genres.md](genres.md). Import with `python manage.py seed_genres`.
 
 ## Troubleshooting
 
 ### 400 Bad Request
-- Prüfe `DJANGO_ALLOWED_HOSTS` in `.env`
-- Host muss in der Liste stehen
+- Check `DJANGO_ALLOWED_HOSTS` in `.env`
+- The host must be listed
 
-### 403 CSRF Failed
-- Prüfe `CSRF_TRUSTED_ORIGINS` in `.env`
-- Muss `https://deinedomain.uberspace.de` enthalten
+### 403 CSRF failed
+- Check `CSRF_TRUSTED_ORIGINS` in `.env`
+- It must contain `https://yourdomain.uberspace.de`
 
-### Port bereits belegt
-- Prüfe mit `lsof -i :8001`
-- Verwende anderen Port (z.B. 8002)
+### Port already in use
+- Check with `lsof -i :8001`
+- Use a different port (e.g. 8002)
 
-### Gunicorn lauscht nicht auf 0.0.0.0
-- Uberspace Web-Backends erfordern `0.0.0.0` oder `::`
-- `127.0.0.1` funktioniert nicht!
+### Gunicorn not listening on 0.0.0.0
+- Uberspace web backends require `0.0.0.0` or `::`
+- `127.0.0.1` does not work!
