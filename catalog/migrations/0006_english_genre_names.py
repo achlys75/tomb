@@ -228,19 +228,19 @@ REVERSE_NAMES = {('Fiction',): 'Belletristik',
  ('Video game', 'Horror', 'Psychological Horror'): 'Psychologischer Horror'}
 
 
-def _find_one(Genre, Media, parent, name, exclude_pk=None):
-    """Find a sibling, merging exact duplicates deterministically."""
+def _find_one(Genre, parent, name, exclude_pk=None):
+    """Find one sibling and reject ambiguous existing duplicates."""
     matches = Genre.objects.filter(parent=parent, name=name)
     if exclude_pk is not None:
         matches = matches.exclude(pk=exclude_pk)
     matches = list(matches.order_by('pk'))
-    if not matches:
-        return None
-
-    target = matches[0]
-    for duplicate in matches[1:]:
-        _merge_genre(Genre, Media, duplicate, target)
-    return target
+    if len(matches) > 1:
+        ids = [genre.pk for genre in matches]
+        raise RuntimeError(
+            f'Ambiguous genre siblings for name {name!r}: IDs {ids}. '
+            'Resolve the duplicates manually before running the migration.'
+        )
+    return matches[0] if matches else None
 
 
 def _merge_genre(Genre, Media, source, target, seen=None):
@@ -279,7 +279,7 @@ def _merge_genre(Genre, Media, source, target, seen=None):
 
     for child in list(Genre.objects.filter(parent=source).order_by('pk')):
         target_child = _find_one(
-            Genre, Media, target, child.name, exclude_pk=child.pk,
+            Genre, target, child.name, exclude_pk=child.pk,
         )
         if target_child is None:
             child.parent = target
@@ -299,19 +299,19 @@ def _rename_genres(apps, name_map):
         parent = None
         found = True
         for parent_name in path[:-1]:
-            parent = _find_one(Genre, Media, parent, parent_name)
+            parent = _find_one(Genre, parent, parent_name)
             if parent is None:
                 found = False
                 break
         if not found:
             continue
 
-        obj = _find_one(Genre, Media, parent, path[-1])
+        obj = _find_one(Genre, parent, path[-1])
         if obj is None or obj.name == new_name:
             continue
 
         duplicate = _find_one(
-            Genre, Media, parent, new_name, exclude_pk=obj.pk,
+            Genre, parent, new_name, exclude_pk=obj.pk,
         )
         if duplicate is not None:
             _merge_genre(Genre, Media, obj, duplicate)

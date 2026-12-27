@@ -36,37 +36,37 @@ TRANSLATION_OVERRIDES = {
 }
 
 
-def _find_one(Genre, GenreTranslation, Media, parent, name, exclude_pk=None):
-    """Find a sibling, merging exact duplicates deterministically."""
+def _find_one(Genre, parent, name, exclude_pk=None):
+    """Find one sibling and reject ambiguous existing duplicates."""
     matches = Genre.objects.filter(parent=parent, name=name)
     if exclude_pk is not None:
         matches = matches.exclude(pk=exclude_pk)
     matches = list(matches.order_by('pk'))
-    if not matches:
-        return None
+    if len(matches) > 1:
+        ids = [genre.pk for genre in matches]
+        raise RuntimeError(
+            f'Ambiguous genre siblings for name {name!r}: IDs {ids}. '
+            'Resolve the duplicates manually before running the migration.'
+        )
+    return matches[0] if matches else None
 
-    target = matches[0]
-    for duplicate in matches[1:]:
-        _merge_genre(Genre, GenreTranslation, Media, duplicate, target)
-    return target
 
-
-def _find_path(Genre, GenreTranslation, Media, path):
+def _find_path(Genre, path):
     parent = None
     obj = None
     for name in path:
-        obj = _find_one(Genre, GenreTranslation, Media, parent, name)
+        obj = _find_one(Genre, parent, name)
         if obj is None:
             return None
         parent = obj
     return obj
 
 
-def _get_or_create_path(Genre, GenreTranslation, Media, path):
+def _get_or_create_path(Genre, path):
     parent = None
     obj = None
     for name in path:
-        obj = _find_one(Genre, GenreTranslation, Media, parent, name)
+        obj = _find_one(Genre, parent, name)
         if obj is None:
             obj = Genre.objects.create(parent=parent, name=name)
         parent = obj
@@ -125,8 +125,7 @@ def _merge_genre(Genre, GenreTranslation, Media, source, target, seen=None):
 
     for child in list(Genre.objects.filter(parent=source).order_by('pk')):
         target_child = _find_one(
-            Genre, GenreTranslation, Media, target, child.name,
-            exclude_pk=child.pk,
+            Genre, target, child.name, exclude_pk=child.pk,
         )
         if target_child is None:
             child.parent = target
@@ -140,13 +139,12 @@ def _merge_genre(Genre, GenreTranslation, Media, source, target, seen=None):
 
 
 def _rename_genre(Genre, GenreTranslation, Media, path, new_name):
-    obj = _find_path(Genre, GenreTranslation, Media, path)
+    obj = _find_path(Genre, path)
     if obj is None or obj.name == new_name:
         return
 
     duplicate = _find_one(
-        Genre, GenreTranslation, Media, obj.parent, new_name,
-        exclude_pk=obj.pk,
+        Genre, obj.parent, new_name, exclude_pk=obj.pk,
     )
     if duplicate is not None:
         _merge_genre(Genre, GenreTranslation, Media, obj, duplicate)
@@ -169,12 +167,10 @@ def forwards(apps, schema_editor):
             _rename_genre(Genre, GenreTranslation, Media, path, new_name)
 
         for path in PREHISTORIC_PARENTS:
-            _get_or_create_path(
-                Genre, GenreTranslation, Media, path + ('Prehistoric',),
-            )
+            _get_or_create_path(Genre, path + ('Prehistoric',))
 
         for path, german_name in TRANSLATION_OVERRIDES.items():
-            obj = _find_path(Genre, GenreTranslation, Media, path)
+            obj = _find_path(Genre, path)
             if obj is not None:
                 GenreTranslation.objects.update_or_create(
                     genre=obj,
