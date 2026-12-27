@@ -36,20 +36,51 @@ GENRE_ROOT_MAP = {
 }
 
 
-def _get_genre_options():
-    """Alle Genres als flache Liste mit vollem Pfad und Wurzel-Hauptgruppe."""
-    options = []
-    for g in Genre.objects.all().select_related('parent', 'parent__parent'):
-        root = g
-        while root.parent_id:
-            root = root.parent
-        options.append({
-            'id': str(g.id),
-            'path': str(g),
-            'root': root.name,
+def _german_sort_key(text):
+    """Sortierschluessel nach deutscher Alphabetik (Umlaute wie Grundbuchstaben)."""
+    t = text.lower()
+    for a, b in [('ä', 'a'), ('ö', 'o'), ('ü', 'u'), ('ß', 'ss')]:
+        t = t.replace(a, b)
+    return t
+
+
+def _get_genre_tree():
+    """Alle Genres hierarchisch alphabetisch: Hauptgenre, Subgenre, Subsubgenre.
+    Liefert eine flache Liste in Baumreihenfolge mit depth fuer die Einrueckung."""
+    all_genres = list(Genre.objects.all())
+    children = {}
+    roots = []
+    for g in all_genres:
+        if g.parent_id:
+            children.setdefault(g.parent_id, []).append(g)
+        else:
+            roots.append(g)
+
+    entries = []
+
+    def walk(node, depth, root_name, parent_path):
+        path = f"{parent_path} → {node.name}" if parent_path else node.name
+        entries.append({
+            'genre': node,
+            'id': str(node.id),
+            'depth': depth,
+            'path': path,
+            'root': root_name,
         })
-    options.sort(key=lambda o: o['path'])
-    return options
+        for child in sorted(children.get(node.id, []), key=lambda g: _german_sort_key(g.name)):
+            walk(child, depth + 1, root_name, path)
+
+    for root in sorted(roots, key=lambda g: _german_sort_key(g.name)):
+        walk(root, 0, root.name, '')
+    return entries
+
+
+def _get_genre_options():
+    """Alle Genres mit vollem Pfad und Wurzel, hierarchisch alphabetisch geordnet."""
+    return [
+        {'id': e['id'], 'path': e['path'], 'root': e['root']}
+        for e in _get_genre_tree()
+    ]
 
 
 def _genre_form_context(form, media=None):
@@ -272,9 +303,8 @@ def media_delete(request, pk):
 
 @login_required
 def genre_list(request):
-    """Alle Genres auflisten"""
-    genres = Genre.objects.all()
-    return render(request, 'catalog/genre_list.html', {'genres': genres})
+    """Alle Genres auflisten, hierarchisch alphabetisch geordnet"""
+    return render(request, 'catalog/genre_list.html', {'genres': _get_genre_tree()})
 
 
 @login_required
