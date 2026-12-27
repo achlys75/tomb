@@ -60,7 +60,7 @@ fi
 if [ "$UP_TO_DATE" = "0" ]; then
 echo ""
 log_step "Neue Commits:"
-git log --oneline "$LOCAL_HEAD..$REMOTE_HEAD" | head -10
+git log --oneline -10 "$LOCAL_HEAD..$REMOTE_HEAD"
 COMMITS_BEHIND=$(git rev-list --count "$LOCAL_HEAD..$REMOTE_HEAD")
 echo "  ($COMMITS_BEHIND Commits hinter origin/main)"
 echo ""
