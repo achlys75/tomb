@@ -1,6 +1,7 @@
 {% extends 'base.html' %}
+{% load i18n %}
 
-{% block title %}{% if media %}Bearbeiten{% else %}Neues Medium{% endif %} - TOMB{% endblock %}
+{% block title %}{% if media %}{% trans "Edit" %}{% else %}{% trans "New medium" %}{% endif %} - TOMB{% endblock %}
 
 {% block extra_head %}
 <link href="https://cdn.jsdelivr.net/npm/tom-select@2.3.1/dist/css/tom-select.bootstrap5.css" rel="stylesheet">
@@ -24,12 +25,12 @@
 {% block content %}
 <div class="max-w-2xl mx-auto">
     <div class="bg-white p-6 rounded-lg shadow">
-        <h1 class="text-2xl font-bold mb-4">{% if media %}Medium bearbeiten{% else %}Neues Medium anlegen{% endif %}</h1>
+        <h1 class="text-2xl font-bold mb-4">{% if media %}{% trans "Edit medium" %}{% else %}{% trans "Create new medium" %}{% endif %}</h1>
         <form method="post">
             {% csrf_token %}
             {% if form.errors %}
                 <div class="mb-4 p-4 bg-red-100 text-red-700 rounded">
-                    <p class="font-bold">Bitte korrigiere die folgenden Fehler:</p>
+                    <p class="font-bold">{% trans "Please correct the following errors:" %}</p>
                     {{ form.errors }}
                 </div>
             {% endif %}
@@ -37,15 +38,15 @@
             {% for field in form %}
                 {% if field.name == 'genres' %}
                 <div class="mb-3">
-                    <label for="genre-select" class="block mb-1">Genres</label>
-                    <select name="genres" id="genre-select" multiple class="w-full">
+                    <label for="genre-select" class="block mb-1">{% trans "Genres" %}</label>
+                    <select name="genres" id="genre-select" multiple class="w-full" data-placeholder="{% trans 'Search genres, e.g. Steampunk...' %}">
                         {% for g in genre_options %}
                         <option value="{{ g.id }}" data-root="{{ g.root }}" {% if g.id in selected_genre_ids %}selected{% endif %}>{{ g.path }}</option>
                         {% endfor %}
                     </select>
                     <p id="genre-help" class="text-gray-500 text-sm mt-1">
-                        Tippen zum Suchen, z.B. "Steampunk". Angezeigt werden Genres passend zum Medientyp, mit vollem Pfad. Mehrfachauswahl möglich.
-                        <a href="{% url 'catalog:genre_list' %}" class="text-blue-600 hover:underline">Genres verwalten</a>
+                        {% trans 'Type to search, e.g. Steampunk. Shows genres matching the media type, with full path. Multiple selection is possible.' %}
+                        <a href="{% url 'catalog:genre_list' %}" class="text-blue-600 hover:underline">{% trans "Manage genres" %}</a>
                     </p>
                     {% for error in field.errors %}
                         <span class="text-red-600 text-sm">{{ error }}</span>
@@ -55,7 +56,7 @@
                 <div class="mb-3" id="drm-field">
                     {{ field.label_tag }}
                     {{ field }}
-                    <p class="text-gray-500 text-sm">Nur bei digitalen Medien.</p>
+                    <p class="text-gray-500 text-sm">{% trans "Only for digital media." %}</p>
                     {% for error in field.errors %}
                         <span class="text-red-600 text-sm">{{ error }}</span>
                     {% endfor %}
@@ -75,37 +76,37 @@
             {% endfor %}
 
             <div id="rpg-fields" class="mt-4 p-4 bg-purple-50 rounded detail-section" style="display:none">
-                <h3 class="font-bold mb-2">Rollenspiel-Details</h3>
+                <h3 class="font-bold mb-2">{% trans "Roleplaying game details" %}</h3>
                 {{ rpg_form.as_p }}
             </div>
             <div id="book-fields" class="mt-4 p-4 bg-green-50 rounded detail-section" style="display:none">
-                <h3 class="font-bold mb-2">Buch-Details</h3>
+                <h3 class="font-bold mb-2">{% trans "Book details" %}</h3>
                 {{ book_form.as_p }}
             </div>
             <div id="film-fields" class="mt-4 p-4 bg-blue-50 rounded detail-section" style="display:none">
-                <h3 class="font-bold mb-2">Film-Details</h3>
+                <h3 class="font-bold mb-2">{% trans "Film details" %}</h3>
                 {{ film_form.as_p }}
             </div>
             <div id="serie-fields" class="mt-4 p-4 bg-indigo-50 rounded detail-section" style="display:none">
-                <h3 class="font-bold mb-2">Serien-Details</h3>
+                <h3 class="font-bold mb-2">{% trans "Series details" %}</h3>
                 {{ serie_form.as_p }}
             </div>
             <div id="musik-fields" class="mt-4 p-4 bg-yellow-50 rounded detail-section" style="display:none">
-                <h3 class="font-bold mb-2">Musik-Details</h3>
+                <h3 class="font-bold mb-2">{% trans "Music details" %}</h3>
                 {{ musik_form.as_p }}
             </div>
             <div id="boardgame-fields" class="mt-4 p-4 bg-red-50 rounded detail-section" style="display:none">
-                <h3 class="font-bold mb-2">Brettspiel-Details</h3>
+                <h3 class="font-bold mb-2">{% trans "Board game details" %}</h3>
                 {{ boardgame_form.as_p }}
             </div>
             <div id="videospiel-fields" class="mt-4 p-4 bg-gray-200 rounded detail-section" style="display:none">
-                <h3 class="font-bold mb-2">Videospiel-Details</h3>
+                <h3 class="font-bold mb-2">{% trans "Video game details" %}</h3>
                 {{ videospiel_form.as_p }}
             </div>
 
             <div class="flex gap-2 mt-4">
-                <button type="submit" class="bg-blue-600 text-white px-6 py-2 rounded hover:bg-blue-700">Speichern</button>
-                <a href="{% if media %}{% url 'catalog:detail' media.pk %}{% else %}{% url 'catalog:list' %}{% endif %}" class="bg-gray-600 text-white px-6 py-2 rounded hover:bg-gray-700">Abbrechen</a>
+                <button type="submit" class="bg-blue-600 text-white px-6 py-2 rounded hover:bg-blue-700">{% trans "Save" %}</button>
+                <a href="{% if media %}{% url 'catalog:detail' media.pk %}{% else %}{% url 'catalog:list' %}{% endif %}" class="bg-gray-600 text-white px-6 py-2 rounded hover:bg-gray-700">{% trans "Cancel" %}</a>
             </div>
         </form>
     </div>
@@ -135,7 +136,6 @@ const detailMap = {
     'videospiel': 'videospiel-fields'
 };
 
-// --- Genre-Auswahl mit Tom Select ---
 const rootMap = JSON.parse(document.getElementById('genre-root-map').textContent);
 const genreSelectEl = document.getElementById('genre-select');
 const allGenreOptions = [];
@@ -156,7 +156,6 @@ function applyGenreFilter() {
     const selected = genreTs.getValue();
     genreTs.clearOptions();
     allGenreOptions.forEach(o => {
-        // Vorschläge nach Medientyp filtern; bereits Gewähltes bleibt immer verfügbar
         if (!roots || roots.includes(o.root) || selected.includes(o.value)) {
             genreTs.addOption({ value: o.value, text: o.text, root: o.root });
         }
@@ -197,7 +196,7 @@ function toggleDrm() {
 document.addEventListener('DOMContentLoaded', function() {
     genreTs = new TomSelect('#genre-select', {
         plugins: ['remove_button'],
-        placeholder: 'Genre suchen, z.B. Steampunk...',
+        placeholder: genreSelectEl.dataset.placeholder,
         maxOptions: 500,
         onDropdownOpen: function() {
             const help = document.getElementById('genre-help');
