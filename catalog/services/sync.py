@@ -1,5 +1,6 @@
 """Sync-Service für externe Datenquellen"""
 from django.utils import timezone
+from django.utils.translation import gettext as _
 from django.conf import settings
 from ..models import Media, ExternalReference, ExternalSource
 from .bgg import BGGClient, RPGGeekClient
@@ -28,7 +29,7 @@ class SyncService:
                     ref.save()
                     results.append({'source': ref.source, 'success': True})
                 else:
-                    results.append({'source': ref.source, 'success': False, 'error': 'Keine Daten'})
+                    results.append({'source': ref.source, 'success': False, 'error': _('No data')})
             except Exception as e:
                 results.append({'source': ref.source, 'success': False, 'error': str(e)})
         return results

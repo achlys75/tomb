@@ -1,66 +1,67 @@
 from django.db import models
 from django.contrib.auth.models import User
+from django.utils.translation import gettext, gettext_lazy as _
 
 
 class MediaType(models.TextChoices):
     """Medienart (was ist es grundlegend?)"""
-    BUCH = 'buch', 'Buch'
-    HOERBUCH = 'hoerbuch', 'Hörbuch'
-    EBOOK = 'ebook', 'E-Book'
-    FILM = 'film', 'Film'
-    SERIE = 'serie', 'Serie'
-    MUSIK = 'musik', 'Musik'
-    RPG = 'rpg', 'Pen-and-Paper-Rollenspiel'
-    BRETTSPIEL = 'brettspiel', 'Brettspiel'
-    VIDEOSPIEL = 'videospiel', 'Videospiel'
+    BUCH = 'buch', _('Book')
+    HOERBUCH = 'hoerbuch', _('Audiobook')
+    EBOOK = 'ebook', _('E-book')
+    FILM = 'film', _('Film')
+    SERIE = 'serie', _('Series')
+    MUSIK = 'musik', _('Music')
+    RPG = 'rpg', _('Pen-and-paper roleplaying game')
+    BRETTSPIEL = 'brettspiel', _('Board game')
+    VIDEOSPIEL = 'videospiel', _('Video game')
 
 
 class Condition(models.TextChoices):
     """Zustand eines Mediums/Items"""
-    OVP = 'ovp', 'OVP (originalverpackt)'
-    MINT = 'mint', 'Einwandfrei'
-    MINOR = 'minor', 'Kleine Mängel'
-    LIGHT = 'light', 'Leicht beschädigt'
-    LIMITED = 'limited', 'Eingeschränkt nutzbar'
-    DEFECT = 'defect', 'Defekt'
+    OVP = 'ovp', _('OVP (original packaging)')
+    MINT = 'mint', _('Mint')
+    MINOR = 'minor', _('Minor defects')
+    LIGHT = 'light', _('Lightly damaged')
+    LIMITED = 'limited', _('Limited usability')
+    DEFECT = 'defect', _('Defective')
 
 
 class DRMType(models.TextChoices):
     """DRM bei digitalen Medien"""
-    NONE = 'none', 'Kein DRM'
-    ADOBE = 'adobe', 'Adobe DRM'
-    STEAM = 'steam', 'Steam'
-    GOG = 'gog', 'GOG (DRM-frei)'
-    EPIC = 'epic', 'Epic Games Store'
-    UPLAY = 'uplay', 'Ubisoft Connect'
-    EA = 'ea', 'EA app'
-    BATTLE = 'battlenet', 'Battle.net'
-    AMAZON = 'amazon', 'Amazon/Kindle'
-    APPLE = 'apple', 'Apple Books'
-    OTHER = 'other', 'Sonstiges'
+    NONE = 'none', _('No DRM')
+    ADOBE = 'adobe', _('Adobe DRM')
+    STEAM = 'steam', _('Steam')
+    GOG = 'gog', _('GOG (DRM-free)')
+    EPIC = 'epic', _('Epic Games Store')
+    UPLAY = 'uplay', _('Ubisoft Connect')
+    EA = 'ea', _('EA app')
+    BATTLE = 'battlenet', _('Battle.net')
+    AMAZON = 'amazon', _('Amazon/Kindle')
+    APPLE = 'apple', _('Apple Books')
+    OTHER = 'other', _('Other')
 
 
 class Currency(models.TextChoices):
     """Währungen für Preisangaben"""
-    EUR = 'EUR', 'Euro (EUR)'
-    USD = 'USD', 'US-Dollar (USD)'
-    GBP = 'GBP', 'Britisches Pfund (GBP)'
-    CHF = 'CHF', 'Schweizer Franken (CHF)'
-    JPY = 'JPY', 'Japanischer Yen (JPY)'
+    EUR = 'EUR', _('Euro (EUR)')
+    USD = 'USD', _('US dollar (USD)')
+    GBP = 'GBP', _('British pound (GBP)')
+    CHF = 'CHF', _('Swiss franc (CHF)')
+    JPY = 'JPY', _('Japanese yen (JPY)')
 
 
 class Genre(models.Model):
     """Gattung/Genre (Many-to-Many zu Media)"""
-    name = models.CharField(max_length=100, verbose_name='Name')
+    name = models.CharField(max_length=100, verbose_name=_('Name'))
     parent = models.ForeignKey('self', null=True, blank=True,
                                on_delete=models.SET_NULL,
                                related_name='subgenres',
-                               verbose_name='Hauptgenre')
+                               verbose_name=_('Parent genre'))
 
     class Meta:
         ordering = ['name']
-        verbose_name = 'Genre'
-        verbose_name_plural = 'Genres'
+        verbose_name = _('Genre')
+        verbose_name_plural = _('Genres')
         constraints = [
             models.UniqueConstraint(fields=['name', 'parent'], name='unique_genre_name_parent'),
         ]
@@ -73,29 +74,29 @@ class Genre(models.Model):
 
 class Media(models.Model):
     """Universelles Medium (RPG, Buch, Film, Musik, etc.)"""
-    title = models.CharField(max_length=255, verbose_name='Titel')
-    original_title = models.CharField(max_length=255, blank=True, verbose_name='Originaltitel')
-    media_type = models.CharField(max_length=20, choices=MediaType.choices, verbose_name='Medientyp')
-    genres = models.ManyToManyField(Genre, blank=True, related_name='media', verbose_name='Genres')
-    description = models.TextField(blank=True, verbose_name='Beschreibung')
-    franchise = models.CharField(max_length=255, blank=True, verbose_name='Franchise/Universum')
-    owner = models.ForeignKey(User, on_delete=models.CASCADE, related_name='media', verbose_name='Besitzer')
-    purchase_date = models.DateField(null=True, blank=True, verbose_name='Akquisitionsdatum')
-    purchase_price = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True, verbose_name='Preis')
-    currency = models.CharField(max_length=3, choices=Currency.choices, default=Currency.EUR, verbose_name='Währung')
-    location = models.CharField(max_length=255, blank=True, verbose_name='Standort')
-    condition = models.CharField(max_length=20, choices=Condition.choices, blank=True, verbose_name='Zustand')
-    condition_notes = models.TextField(blank=True, verbose_name='Mängel / Anmerkungen zum Zustand')
-    drm = models.CharField(max_length=20, choices=DRMType.choices, blank=True, verbose_name='DRM (digital)')
-    is_digital = models.BooleanField(default=False, verbose_name='Digital')
-    is_physical = models.BooleanField(default=True, verbose_name='Physisch')
+    title = models.CharField(max_length=255, verbose_name=_('Title'))
+    original_title = models.CharField(max_length=255, blank=True, verbose_name=_('Original title'))
+    media_type = models.CharField(max_length=20, choices=MediaType.choices, verbose_name=_('Media type'))
+    genres = models.ManyToManyField(Genre, blank=True, related_name='media', verbose_name=_('Genres'))
+    description = models.TextField(blank=True, verbose_name=_('Description'))
+    franchise = models.CharField(max_length=255, blank=True, verbose_name=_('Franchise/Universe'))
+    owner = models.ForeignKey(User, on_delete=models.CASCADE, related_name='media', verbose_name=_('Owner'))
+    purchase_date = models.DateField(null=True, blank=True, verbose_name=_('Purchase date'))
+    purchase_price = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True, verbose_name=_('Price'))
+    currency = models.CharField(max_length=3, choices=Currency.choices, default=Currency.EUR, verbose_name=_('Currency'))
+    location = models.CharField(max_length=255, blank=True, verbose_name=_('Location'))
+    condition = models.CharField(max_length=20, choices=Condition.choices, blank=True, verbose_name=_('Condition'))
+    condition_notes = models.TextField(blank=True, verbose_name=_('Defects / condition notes'))
+    drm = models.CharField(max_length=20, choices=DRMType.choices, blank=True, verbose_name=_('DRM (digital)'))
+    is_digital = models.BooleanField(default=False, verbose_name=_('Digital'))
+    is_physical = models.BooleanField(default=True, verbose_name=_('Physical'))
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
         ordering = ['-created_at']
-        verbose_name = 'Medium'
-        verbose_name_plural = 'Medien'
+        verbose_name = _('Medium')
+        verbose_name_plural = _('Media')
 
     def save(self, *args, **kwargs):
         # E-Books sind immer digital
@@ -111,37 +112,37 @@ class Media(models.Model):
 class MediaItem(models.Model):
     """Physische/digitale Manifestation eines Mediums (Buch, Box, PDF, etc.)"""
     class ItemType(models.TextChoices):
-        BUCH = 'buch', 'Buch'
-        BOX = 'box', 'Box Set'
-        PDF = 'pdf', 'PDF'
-        HOERBUCH_CD = 'hoerbuch_cd', 'Hörbuch-CD'
-        BLURAY = 'bluray', 'Blu-ray'
-        DVD = 'dvd', 'DVD'
-        CD = 'cd', 'CD'
-        VINYL = 'vinyl', 'Vinyl'
-        KARTE = 'karte', 'Karten'
-        WUERFEL = 'wuerfel', 'Würfel'
-        KARTE_POSTER = 'karte_poster', 'Karte/Poster'
-        MINIATUR = 'miniatur', 'Miniatur'
-        SONSTIGES = 'sonstiges', 'Sonstiges'
+        BUCH = 'buch', _('Book')
+        BOX = 'box', _('Box Set')
+        PDF = 'pdf', _('PDF')
+        HOERBUCH_CD = 'hoerbuch_cd', _('Audiobook CD')
+        BLURAY = 'bluray', _('Blu-ray')
+        DVD = 'dvd', _('DVD')
+        CD = 'cd', _('CD')
+        VINYL = 'vinyl', _('Vinyl')
+        KARTE = 'karte', _('Cards')
+        WUERFEL = 'wuerfel', _('Dice')
+        KARTE_POSTER = 'karte_poster', _('Card/Poster')
+        MINIATUR = 'miniatur', _('Miniature')
+        SONSTIGES = 'sonstiges', _('Other')
 
-    media = models.ForeignKey(Media, on_delete=models.CASCADE, related_name='items', verbose_name='Medium')
+    media = models.ForeignKey(Media, on_delete=models.CASCADE, related_name='items', verbose_name=_('Medium'))
     parent_item = models.ForeignKey('self', null=True, blank=True,
                                      on_delete=models.CASCADE,
                                      related_name='contents',
-                                     verbose_name='Enthalten in')
-    item_type = models.CharField(max_length=20, choices=ItemType.choices, verbose_name='Item-Typ')
-    title = models.CharField(max_length=255, verbose_name='Titel')
-    description = models.TextField(blank=True, verbose_name='Beschreibung')
-    location = models.CharField(max_length=255, blank=True, verbose_name='Standort')
-    condition = models.CharField(max_length=20, choices=Condition.choices, blank=True, verbose_name='Zustand')
-    condition_notes = models.TextField(blank=True, verbose_name='Mängel / Anmerkungen zum Zustand')
+                                     verbose_name=_('Contained in'))
+    item_type = models.CharField(max_length=20, choices=ItemType.choices, verbose_name=_('Item type'))
+    title = models.CharField(max_length=255, verbose_name=_('Title'))
+    description = models.TextField(blank=True, verbose_name=_('Description'))
+    location = models.CharField(max_length=255, blank=True, verbose_name=_('Location'))
+    condition = models.CharField(max_length=20, choices=Condition.choices, blank=True, verbose_name=_('Condition'))
+    condition_notes = models.TextField(blank=True, verbose_name=_('Defects / condition notes'))
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
         ordering = ['title']
-        verbose_name = 'Item'
-        verbose_name_plural = 'Items'
+        verbose_name = _('Item')
+        verbose_name_plural = _('Items')
 
     def __str__(self):
         return f"{self.title} ({self.get_item_type_display()})"
@@ -150,9 +151,9 @@ class MediaItem(models.Model):
 class RPCDetail(models.Model):
     """Spezifische Details für Rollenspiele"""
     media = models.OneToOneField(Media, on_delete=models.CASCADE, related_name='rpg_detail')
-    system = models.CharField(max_length=100, verbose_name='System/Regelwerk')
-    edition = models.CharField(max_length=50, blank=True, verbose_name='Edition')
-    category = models.CharField(max_length=100, blank=True, verbose_name='Kategorie')
+    system = models.CharField(max_length=100, verbose_name=_('System/ruleset'))
+    edition = models.CharField(max_length=50, blank=True, verbose_name=_('Edition'))
+    category = models.CharField(max_length=100, blank=True, verbose_name=_('Category'))
 
     def __str__(self):
         return f"{self.media.title} - {self.system}"
@@ -161,13 +162,13 @@ class RPCDetail(models.Model):
 class BookDetail(models.Model):
     """Spezifische Details für Bücher"""
     media = models.OneToOneField(Media, on_delete=models.CASCADE, related_name='book_detail')
-    author = models.CharField(max_length=255, verbose_name='Autor')
-    isbn = models.CharField(max_length=20, blank=True, verbose_name='ISBN')
-    pages = models.IntegerField(null=True, blank=True, verbose_name='Seitenzahl')
-    publisher = models.CharField(max_length=255, blank=True, verbose_name='Verlag')
-    publication_year = models.IntegerField(null=True, blank=True, verbose_name='Veröffentlichungsjahr')
-    read_date = models.DateField(null=True, blank=True, verbose_name='Gelesen am')
-    rating = models.IntegerField(null=True, blank=True, choices=[(i, i) for i in range(1, 11)], verbose_name='Bewertung (1-10)')
+    author = models.CharField(max_length=255, verbose_name=_('Author'))
+    isbn = models.CharField(max_length=20, blank=True, verbose_name=_('ISBN'))
+    pages = models.IntegerField(null=True, blank=True, verbose_name=_('Page count'))
+    publisher = models.CharField(max_length=255, blank=True, verbose_name=_('Book publisher'))
+    publication_year = models.IntegerField(null=True, blank=True, verbose_name=_('Publication year'))
+    read_date = models.DateField(null=True, blank=True, verbose_name=_('Read on'))
+    rating = models.IntegerField(null=True, blank=True, choices=[(i, i) for i in range(1, 11)], verbose_name=_('Rating (1-10)'))
 
     def __str__(self):
         return f"{self.media.title} - {self.author}"
@@ -176,36 +177,36 @@ class BookDetail(models.Model):
 class FilmDetail(models.Model):
     """Spezifische Details für Filme"""
     media = models.OneToOneField(Media, on_delete=models.CASCADE, related_name='film_detail')
-    director = models.CharField(max_length=255, blank=True, verbose_name='Regie')
-    duration_minutes = models.IntegerField(null=True, blank=True, verbose_name='Laufzeit (Minuten)')
-    fsk = models.CharField(max_length=10, blank=True, verbose_name='FSK')
-    studio = models.CharField(max_length=255, blank=True, verbose_name='Studio')
-    release_year = models.IntegerField(null=True, blank=True, verbose_name='Erscheinungsjahr')
+    director = models.CharField(max_length=255, blank=True, verbose_name=_('Director'))
+    duration_minutes = models.IntegerField(null=True, blank=True, verbose_name=_('Runtime (minutes)'))
+    fsk = models.CharField(max_length=10, blank=True, verbose_name=_('FSK'))
+    studio = models.CharField(max_length=255, blank=True, verbose_name=_('Studio'))
+    release_year = models.IntegerField(null=True, blank=True, verbose_name=_('Release year'))
 
     def __str__(self):
-        return f"{self.media.title} - Film"
+        return f"{self.media.title} - {gettext('Film')}"
 
 
 class SerieDetail(models.Model):
     """Spezifische Details für Serien"""
     media = models.OneToOneField(Media, on_delete=models.CASCADE, related_name='serie_detail')
-    creator = models.CharField(max_length=255, blank=True, verbose_name='Ersteller/Showrunner')
-    network = models.CharField(max_length=255, blank=True, verbose_name='Sender/Streamer')
-    seasons = models.IntegerField(null=True, blank=True, verbose_name='Staffeln')
-    episodes = models.IntegerField(null=True, blank=True, verbose_name='Episoden')
-    release_year = models.IntegerField(null=True, blank=True, verbose_name='Startjahr')
-    end_year = models.IntegerField(null=True, blank=True, verbose_name='Endjahr')
+    creator = models.CharField(max_length=255, blank=True, verbose_name=_('Creator/Showrunner'))
+    network = models.CharField(max_length=255, blank=True, verbose_name=_('Network/Streamer'))
+    seasons = models.IntegerField(null=True, blank=True, verbose_name=_('Seasons'))
+    episodes = models.IntegerField(null=True, blank=True, verbose_name=_('Episodes'))
+    release_year = models.IntegerField(null=True, blank=True, verbose_name=_('Start year'))
+    end_year = models.IntegerField(null=True, blank=True, verbose_name=_('End year'))
 
     def __str__(self):
-        return f"{self.media.title} - Serie"
+        return f"{self.media.title} - {gettext('Series')}"
 
 
 class MusikDetail(models.Model):
     """Spezifische Details für Musik"""
     media = models.OneToOneField(Media, on_delete=models.CASCADE, related_name='musik_detail')
-    artist = models.CharField(max_length=255, verbose_name='Künstler/Band')
-    label = models.CharField(max_length=255, blank=True, verbose_name='Label')
-    release_year = models.IntegerField(null=True, blank=True, verbose_name='Erscheinungsjahr')
+    artist = models.CharField(max_length=255, verbose_name=_('Artist/Band'))
+    label = models.CharField(max_length=255, blank=True, verbose_name=_('Label'))
+    release_year = models.IntegerField(null=True, blank=True, verbose_name=_('Release year'))
 
     def __str__(self):
         return f"{self.media.title} - {self.artist}"
@@ -214,23 +215,23 @@ class MusikDetail(models.Model):
 class BoardGameDetail(models.Model):
     """Spezifische Details für Brettspiele"""
     media = models.OneToOneField(Media, on_delete=models.CASCADE, related_name='boardgame_detail')
-    min_players = models.IntegerField(null=True, blank=True, verbose_name='Min. Spieler')
-    max_players = models.IntegerField(null=True, blank=True, verbose_name='Max. Spieler')
-    playtime_minutes = models.IntegerField(null=True, blank=True, verbose_name='Spieldauer (Minuten)')
-    min_age = models.IntegerField(null=True, blank=True, verbose_name='Mindestalter')
-    designers = models.CharField(max_length=255, blank=True, verbose_name='Autoren')
+    min_players = models.IntegerField(null=True, blank=True, verbose_name=_('Min. players'))
+    max_players = models.IntegerField(null=True, blank=True, verbose_name=_('Max. players'))
+    playtime_minutes = models.IntegerField(null=True, blank=True, verbose_name=_('Playing time (minutes)'))
+    min_age = models.IntegerField(null=True, blank=True, verbose_name=_('Minimum age'))
+    designers = models.CharField(max_length=255, blank=True, verbose_name=_('Designers'))
 
     def __str__(self):
-        return f"{self.media.title} - Brettspiel"
+        return f"{self.media.title} - {gettext('Board game')}"
 
 
 class VideospielDetail(models.Model):
     """Spezifische Details für Videospiele"""
     media = models.OneToOneField(Media, on_delete=models.CASCADE, related_name='videospiel_detail')
-    platform = models.CharField(max_length=100, blank=True, verbose_name='Plattform')
-    developer = models.CharField(max_length=255, blank=True, verbose_name='Entwickler')
-    publisher = models.CharField(max_length=255, blank=True, verbose_name='Publisher')
-    release_year = models.IntegerField(null=True, blank=True, verbose_name='Erscheinungsjahr')
+    platform = models.CharField(max_length=100, blank=True, verbose_name=_('Platform'))
+    developer = models.CharField(max_length=255, blank=True, verbose_name=_('Developer'))
+    publisher = models.CharField(max_length=255, blank=True, verbose_name=_('Publisher'))
+    release_year = models.IntegerField(null=True, blank=True, verbose_name=_('Release year'))
 
     def __str__(self):
         return f"{self.media.title} - {self.platform}"
@@ -240,83 +241,91 @@ class UserSettings(models.Model):
     """Benutzerspezifische Einstellungen"""
     user = models.OneToOneField(User, on_delete=models.CASCADE, related_name='settings')
     default_currency = models.CharField(max_length=3, choices=Currency.choices,
-                                        default=Currency.EUR, verbose_name='Standardwährung')
+                                        default=Currency.EUR, verbose_name=_('Default currency'))
 
     def __str__(self):
-        return f"Einstellungen von {self.user.username}"
+        return gettext('Settings for %(username)s') % {'username': self.user.username}
 
 
 class MediaUsage(models.Model):
     """Nutzungs-Tracking"""
     media = models.ForeignKey(Media, on_delete=models.CASCADE, related_name='usage')
-    user = models.ForeignKey(User, on_delete=models.CASCADE, verbose_name='Benutzer')
+    user = models.ForeignKey(User, on_delete=models.CASCADE, verbose_name=_('User'))
     usage_type = models.CharField(max_length=20, choices=[
-        ('played', 'Gespielt'),
-        ('read', 'Gelesen'),
-        ('watched', 'Gesehen'),
-        ('listened', 'Gehört'),
-    ], verbose_name='Nutzungstyp')
-    usage_date = models.DateField(verbose_name='Datum')
-    session_info = models.CharField(max_length=255, blank=True, verbose_name='Session-Info')
-    participants = models.CharField(max_length=500, blank=True, verbose_name='Teilnehmer')
-    notes = models.TextField(blank=True, verbose_name='Notizen')
+        ('played', _('Played')),
+        ('read', _('Read')),
+        ('watched', _('Watched')),
+        ('listened', _('Listened to')),
+    ], verbose_name=_('Usage type'))
+    usage_date = models.DateField(verbose_name=_('Date'))
+    session_info = models.CharField(max_length=255, blank=True, verbose_name=_('Session info'))
+    participants = models.CharField(max_length=500, blank=True, verbose_name=_('Participants'))
+    notes = models.TextField(blank=True, verbose_name=_('Notes'))
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
         ordering = ['-usage_date']
-        verbose_name = 'Nutzung'
-        verbose_name_plural = 'Nutzungen'
+        verbose_name = _('Usage')
+        verbose_name_plural = _('Usage entries')
 
     def __str__(self):
-        return f"{self.media.title} - {self.get_usage_type_display()} am {self.usage_date}"
+        return gettext('%(title)s - %(usage_type)s on %(date)s') % {
+            'title': self.media.title,
+            'usage_type': self.get_usage_type_display(),
+            'date': self.usage_date,
+        }
 
 
 class MediaLoan(models.Model):
     """Verleih-Verwaltung"""
     media = models.ForeignKey(Media, on_delete=models.CASCADE, related_name='loans')
-    borrower_name = models.CharField(max_length=255, verbose_name='Entleiher')
-    borrower_contact = models.CharField(max_length=255, blank=True, verbose_name='Kontakt')
-    loan_date = models.DateField(verbose_name='Verleihdatum')
-    due_date = models.DateField(null=True, blank=True, verbose_name='Rückgabedatum (erwartet)')
-    return_date = models.DateField(null=True, blank=True, verbose_name='Rückgabedatum (tatsächlich)')
+    borrower_name = models.CharField(max_length=255, verbose_name=_('Borrower'))
+    borrower_contact = models.CharField(max_length=255, blank=True, verbose_name=_('Contact'))
+    loan_date = models.DateField(verbose_name=_('Loan date'))
+    due_date = models.DateField(null=True, blank=True, verbose_name=_('Expected return date'))
+    return_date = models.DateField(null=True, blank=True, verbose_name=_('Actual return date'))
     status = models.CharField(max_length=20, choices=[
-        ('out', 'Ausgeliehen'),
-        ('returned', 'Zurückgegeben'),
-        ('overdue', 'Überfällig'),
-    ], default='out', verbose_name='Status')
-    notes = models.TextField(blank=True, verbose_name='Notizen')
+        ('out', _('On loan')),
+        ('returned', _('Returned')),
+        ('overdue', _('Overdue')),
+    ], default='out', verbose_name=_('Status'))
+    notes = models.TextField(blank=True, verbose_name=_('Notes'))
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
         ordering = ['-loan_date']
-        verbose_name = 'Verleih'
-        verbose_name_plural = 'Verleihe'
+        verbose_name = _('Loan')
+        verbose_name_plural = _('Loans')
 
     def __str__(self):
-        return f"{self.media.title} an {self.borrower_name} ({self.get_status_display()})"
+        return gettext('%(title)s to %(borrower)s (%(status)s)') % {
+            'title': self.media.title,
+            'borrower': self.borrower_name,
+            'status': self.get_status_display(),
+        }
 
 
 class ExternalSource(models.TextChoices):
     """Externe Datenquellen"""
-    RPGGEEK = 'rpggeek', 'RPGGeek'
-    BOARDGAMEGEEK = 'bgg', 'BoardGameGeek'
-    DISCOGS = 'discogs', 'Discogs'
+    RPGGEEK = 'rpggeek', _('RPGGeek')
+    BOARDGAMEGEEK = 'bgg', _('BoardGameGeek')
+    DISCOGS = 'discogs', _('Discogs')
 
 
 class ExternalReference(models.Model):
     """Verknüpfung zu externen Datenbank-Einträgen"""
-    media = models.ForeignKey(Media, on_delete=models.CASCADE, related_name='external_refs', verbose_name='Medium')
-    source = models.CharField(max_length=20, choices=ExternalSource.choices, verbose_name='Quelle')
-    external_id = models.CharField(max_length=100, verbose_name='Externe ID')
-    external_url = models.URLField(blank=True, verbose_name='Externe URL')
-    last_synced = models.DateTimeField(null=True, blank=True, verbose_name='Zuletzt synchronisiert')
-    sync_data = models.JSONField(default=dict, blank=True, verbose_name='Sync-Daten')
+    media = models.ForeignKey(Media, on_delete=models.CASCADE, related_name='external_refs', verbose_name=_('Medium'))
+    source = models.CharField(max_length=20, choices=ExternalSource.choices, verbose_name=_('Source'))
+    external_id = models.CharField(max_length=100, verbose_name=_('External ID'))
+    external_url = models.URLField(blank=True, verbose_name=_('External URL'))
+    last_synced = models.DateTimeField(null=True, blank=True, verbose_name=_('Last synced'))
+    sync_data = models.JSONField(default=dict, blank=True, verbose_name=_('Sync data'))
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
         unique_together = ['media', 'source']
-        verbose_name = 'Externe Referenz'
-        verbose_name_plural = 'Externe Referenzen'
+        verbose_name = _('External reference')
+        verbose_name_plural = _('External references')
 
     def __str__(self):
         return f"{self.media.title} - {self.get_source_display()}: {self.external_id}"

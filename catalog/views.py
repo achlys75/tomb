@@ -4,6 +4,7 @@ from django.conf import settings as django_settings
 from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib.auth.decorators import login_required
 from django.contrib import messages
+from django.utils.translation import gettext as _
 from .models import (Media, MediaType, MediaItem, Genre, RPCDetail, BookDetail,
                      FilmDetail, SerieDetail, MusikDetail, BoardGameDetail, VideospielDetail,
                      MediaUsage, MediaLoan, UserSettings)
@@ -159,7 +160,7 @@ def _get_app_version():
             return result.stdout.strip()
     except Exception:
         pass
-    return 'unbekannt'
+    return _('unknown')
 
 
 def _get_default_currency(user):
@@ -170,12 +171,12 @@ def _get_default_currency(user):
 @login_required
 def settings(request):
     """Benutzereinstellungen: Standardwaehrung usw."""
-    user_settings, _ = UserSettings.objects.get_or_create(user=request.user)
+    user_settings, _created = UserSettings.objects.get_or_create(user=request.user)
     if request.method == 'POST':
         form = UserSettingsForm(request.POST, instance=user_settings)
         if form.is_valid():
             form.save()
-            messages.success(request, 'Einstellungen wurden gespeichert.')
+            messages.success(request, _('Settings saved.'))
             return redirect('catalog:settings')
     else:
         form = UserSettingsForm(instance=user_settings)
@@ -252,7 +253,7 @@ def media_create(request):
                     detail = detail_forms[active[0]].save(commit=False)
                     detail.media = media
                     detail.save()
-                messages.success(request, 'Medium wurde angelegt.')
+                messages.success(request, _('Medium created.'))
                 return redirect('catalog:detail', pk=media.pk)
     else:
         form = MediaForm(initial={'currency': _get_default_currency(request.user)})
@@ -294,7 +295,7 @@ def media_edit(request, pk):
                             d.save()
                     elif existing:
                         existing.delete()
-                messages.success(request, 'Medium wurde aktualisiert.')
+                messages.success(request, _('Medium updated.'))
                 return redirect('catalog:detail', pk=media.pk)
     else:
         form = MediaForm(instance=media)
@@ -313,7 +314,7 @@ def media_delete(request, pk):
 
     if request.method == 'POST':
         media.delete()
-        messages.success(request, 'Medium wurde gelöscht.')
+        messages.success(request, _('Medium deleted.'))
         return redirect('catalog:list')
 
     return render(request, 'catalog/media_confirm_delete.html', {'media': media})
@@ -334,7 +335,7 @@ def genre_create(request):
         form = GenreForm(request.POST)
         if form.is_valid():
             form.save()
-            messages.success(request, 'Genre wurde angelegt.')
+            messages.success(request, _('Genre created.'))
             return redirect('catalog:genre_list')
     else:
         form = GenreForm()
@@ -347,7 +348,7 @@ def genre_delete(request, pk):
     genre = get_object_or_404(Genre, pk=pk)
     if request.method == 'POST':
         genre.delete()
-        messages.success(request, 'Genre wurde gelöscht.')
+        messages.success(request, _('Genre deleted.'))
         return redirect('catalog:genre_list')
     return render(request, 'catalog/genre_confirm_delete.html', {'genre': genre})
 
@@ -365,7 +366,7 @@ def item_create(request, pk):
             item = form.save(commit=False)
             item.media = media
             item.save()
-            messages.success(request, 'Item wurde hinzugefügt.')
+            messages.success(request, _('Item added.'))
             return redirect('catalog:detail', pk=media.pk)
     else:
         form = MediaItemForm(media=media)
@@ -385,7 +386,7 @@ def item_edit(request, pk, item_pk):
         form = MediaItemForm(request.POST, instance=item, media=media)
         if form.is_valid():
             form.save()
-            messages.success(request, 'Item wurde aktualisiert.')
+            messages.success(request, _('Item updated.'))
             return redirect('catalog:detail', pk=media.pk)
     else:
         form = MediaItemForm(instance=item, media=media)
@@ -403,7 +404,7 @@ def item_delete(request, pk, item_pk):
 
     if request.method == 'POST':
         item.delete()
-        messages.success(request, 'Item wurde gelöscht.')
+        messages.success(request, _('Item deleted.'))
         return redirect('catalog:detail', pk=media.pk)
 
     return render(request, 'catalog/item_confirm_delete.html', {'media': media, 'item': item})
@@ -423,7 +424,7 @@ def usage_add(request, pk):
             usage.media = media
             usage.user = request.user
             usage.save()
-            messages.success(request, 'Nutzung wurde hinzugefügt.')
+            messages.success(request, _('Usage added.'))
             return redirect('catalog:detail', pk=media.pk)
     else:
         form = MediaUsageForm()
@@ -442,7 +443,7 @@ def loan_add(request, pk):
             loan = form.save(commit=False)
             loan.media = media
             loan.save()
-            messages.success(request, 'Verleih wurde hinzugefügt.')
+            messages.success(request, _('Loan added.'))
             return redirect('catalog:detail', pk=media.pk)
     else:
         form = MediaLoanForm()
@@ -461,7 +462,7 @@ def loan_return(request, pk, loan_pk):
         loan.return_date = timezone.now().date()
         loan.status = 'returned'
         loan.save()
-        messages.success(request, 'Rückgabe wurde erfasst.')
+        messages.success(request, _('Return recorded.'))
     return redirect('catalog:detail', pk=media.pk)
 
 
@@ -482,7 +483,7 @@ def external_search(request):
         try:
             results = sync.search_external(source, query)
         except Exception as e:
-            messages.error(request, f'Fehler bei der Suche: {e}')
+            messages.error(request, _('Search error: %(error)s') % {'error': e})
 
     my_media = Media.objects.filter(owner=request.user).order_by('title')
 
@@ -520,10 +521,10 @@ def external_ref_add_from_search(request):
                 obj.sync_data = {}
                 obj.last_synced = None
                 obj.save()
-            messages.success(request, f'Referenz zu "{media.title}" hinzugefügt.')
+            messages.success(request, _('Reference to "%(title)s" added.') % {'title': media.title})
             return redirect('catalog:detail', pk=media.pk)
 
-        messages.error(request, 'Bitte Medium auswählen.')
+        messages.error(request, _('Please select a medium.'))
 
     return redirect('catalog:external_search')
 
@@ -553,7 +554,7 @@ def external_ref_add(request, pk):
                 obj.sync_data = {}
                 obj.last_synced = None
                 obj.save()
-            messages.success(request, 'Externe Referenz hinzugefügt.')
+            messages.success(request, _('External reference added.'))
         return redirect('catalog:detail', pk=media.pk)
 
     return render(request, 'catalog/external_ref_form.html', {
@@ -572,7 +573,7 @@ def external_ref_delete(request, pk, ref_pk):
 
     if request.method == 'POST':
         ref.delete()
-        messages.success(request, 'Externe Referenz gelöscht.')
+        messages.success(request, _('External reference deleted.'))
         return redirect('catalog:detail', pk=media.pk)
 
     return render(request, 'catalog/external_ref_confirm_delete.html', {
@@ -594,9 +595,13 @@ def media_sync(request, pk):
 
         for r in results:
             if r['success']:
-                messages.success(request, f"Sync erfolgreich: {r['source']}")
+                messages.success(request, _('Sync successful: %(source)s') % {'source': r['source']})
             else:
-                messages.error(request, f"Sync fehlgeschlagen: {r['source']} - {r.get('error', 'Unbekannt')}")
+                error = r.get('error') or _('Unknown')
+                messages.error(request, _('Sync failed: %(source)s - %(error)s') % {
+                    'source': r['source'],
+                    'error': error,
+                })
 
         return redirect('catalog:detail', pk=media.pk)
 

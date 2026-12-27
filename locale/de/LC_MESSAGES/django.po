@@ -557,3 +557,602 @@ msgstr "Verleihen"
 #: templates/catalog/media_detail.html
 msgid "Back to list"
 msgstr "Zurück zur Liste"
+
+#: catalog/models.py
+msgid "Purchase date"
+msgstr "Akquisitionsdatum"
+
+#: catalog/models.py
+msgid "Adobe DRM"
+msgstr "Adobe DRM"
+
+#: catalog/models.py
+msgid "Amazon/Kindle"
+msgstr "Amazon/Kindle"
+
+#: catalog/models.py
+msgid "Apple Books"
+msgstr "Apple Books"
+
+#: catalog/models.py
+msgid "On loan"
+msgstr "Ausgeliehen"
+
+#: catalog/models.py
+msgid "Author"
+msgstr "Autor"
+
+#: catalog/models.py
+msgid "Designers"
+msgstr "Autoren"
+
+#: catalog/models.py
+msgid "Battle.net"
+msgstr "Battle.net"
+
+#: catalog/models.py
+msgid "User"
+msgstr "Benutzer"
+
+#: catalog/models.py
+msgid "Owner"
+msgstr "Besitzer"
+
+#: catalog/models.py
+msgid "Rating (1-10)"
+msgstr "Bewertung (1-10)"
+
+#: catalog/models.py
+msgid "Blu-ray"
+msgstr "Blu-ray"
+
+#: catalog/models.py
+msgid "BoardGameGeek"
+msgstr "BoardGameGeek"
+
+#: catalog/models.py
+msgid "Box Set"
+msgstr "Box Set"
+
+#: catalog/models.py
+msgid "Board game"
+msgstr "Brettspiel"
+
+#: catalog/models.py
+msgid "British pound (GBP)"
+msgstr "Britisches Pfund (GBP)"
+
+#: catalog/models.py
+msgid "Book"
+msgstr "Buch"
+
+#: catalog/models.py
+msgid "CD"
+msgstr "CD"
+
+#: catalog/models.py
+msgid "DRM (digital)"
+msgstr "DRM (digital)"
+
+#: catalog/models.py
+msgid "DVD"
+msgstr "DVD"
+
+#: catalog/models.py
+msgid "Date"
+msgstr "Datum"
+
+#: catalog/models.py
+msgid "Defective"
+msgstr "Defekt"
+
+#: catalog/models.py
+msgid "Digital"
+msgstr "Digital"
+
+#: catalog/models.py
+msgid "Discogs"
+msgstr "Discogs"
+
+#: catalog/models.py
+msgid "E-book"
+msgstr "E-Book"
+
+#: catalog/models.py
+msgid "EA app"
+msgstr "EA app"
+
+#: catalog/models.py
+msgid "Edition"
+msgstr "Edition"
+
+#: catalog/models.py
+msgid "Limited usability"
+msgstr "Eingeschränkt nutzbar"
+
+#: catalog/models.py
+msgid "Mint"
+msgstr "Einwandfrei"
+
+#: catalog/models.py
+msgid "End year"
+msgstr "Endjahr"
+
+#: catalog/models.py
+msgid "Contained in"
+msgstr "Enthalten in"
+
+#: catalog/models.py
+msgid "Borrower"
+msgstr "Entleiher"
+
+#: catalog/models.py
+msgid "Developer"
+msgstr "Entwickler"
+
+#: catalog/models.py
+msgid "Epic Games Store"
+msgstr "Epic Games Store"
+
+#: catalog/models.py
+msgid "Episodes"
+msgstr "Episoden"
+
+#: catalog/models.py
+msgid "Release year"
+msgstr "Erscheinungsjahr"
+
+#: catalog/models.py
+msgid "Creator/Showrunner"
+msgstr "Ersteller/Showrunner"
+
+#: catalog/models.py
+msgid "Euro (EUR)"
+msgstr "Euro (EUR)"
+
+#: catalog/models.py
+msgid "External URL"
+msgstr "Externe URL"
+
+#: catalog/models.py
+msgid "FSK"
+msgstr "FSK"
+
+#: catalog/models.py
+msgid "Film"
+msgstr "Film"
+
+#: catalog/models.py
+msgid "GOG (DRM-free)"
+msgstr "GOG (DRM-frei)"
+
+#: catalog/models.py
+msgid "Listened to"
+msgstr "Gehört"
+
+#: catalog/models.py
+msgid "Read"
+msgstr "Gelesen"
+
+#: catalog/models.py
+msgid "Read on"
+msgstr "Gelesen am"
+
+#: catalog/models.py
+msgid "Genre"
+msgstr "Genre"
+
+#: catalog/models.py
+msgid "Watched"
+msgstr "Gesehen"
+
+#: catalog/models.py
+msgid "Played"
+msgstr "Gespielt"
+
+#: catalog/models.py
+msgid "Parent genre"
+msgstr "Hauptgenre"
+
+#: catalog/models.py
+msgid "Audiobook"
+msgstr "Hörbuch"
+
+#: catalog/models.py
+msgid "Audiobook CD"
+msgstr "Hörbuch-CD"
+
+#: catalog/models.py
+msgid "ISBN"
+msgstr "ISBN"
+
+#: catalog/models.py
+msgid "Item"
+msgstr "Item"
+
+#: catalog/models.py
+msgid "Item type"
+msgstr "Item-Typ"
+
+#: catalog/models.py
+msgid "Japanese yen (JPY)"
+msgstr "Japanischer Yen (JPY)"
+
+#: catalog/models.py
+msgid "Card/Poster"
+msgstr "Karte/Poster"
+
+#: catalog/models.py
+msgid "Cards"
+msgstr "Karten"
+
+#: catalog/models.py
+msgid "Category"
+msgstr "Kategorie"
+
+#: catalog/models.py
+msgid "No DRM"
+msgstr "Kein DRM"
+
+#: catalog/models.py
+msgid "Minor defects"
+msgstr "Kleine Mängel"
+
+#: catalog/models.py
+msgid "Contact"
+msgstr "Kontakt"
+
+#: catalog/models.py
+msgid "Artist/Band"
+msgstr "Künstler/Band"
+
+#: catalog/models.py
+msgid "Label"
+msgstr "Label"
+
+#: catalog/models.py
+msgid "Runtime (minutes)"
+msgstr "Laufzeit (Minuten)"
+
+#: catalog/models.py
+msgid "Lightly damaged"
+msgstr "Leicht beschädigt"
+
+#: catalog/models.py
+msgid "Max. players"
+msgstr "Max. Spieler"
+
+#: catalog/models.py
+msgid "Media type"
+msgstr "Medientyp"
+
+#: catalog/models.py
+msgid "Medium"
+msgstr "Medium"
+
+#: catalog/models.py
+msgid "Min. players"
+msgstr "Min. Spieler"
+
+#: catalog/models.py
+msgid "Minimum age"
+msgstr "Mindestalter"
+
+#: catalog/models.py
+msgid "Miniature"
+msgstr "Miniatur"
+
+#: catalog/models.py
+msgid "Music"
+msgstr "Musik"
+
+#: catalog/models.py
+msgid "Defects / condition notes"
+msgstr "Mängel / Anmerkungen zum Zustand"
+
+#: catalog/models.py
+msgid "Name"
+msgstr "Name"
+
+#: catalog/models.py
+msgid "Notes"
+msgstr "Notizen"
+
+#: catalog/models.py
+msgid "Usage"
+msgstr "Nutzung"
+
+#: catalog/models.py
+msgid "Usage entries"
+msgstr "Nutzungen"
+
+#: catalog/models.py
+msgid "Usage type"
+msgstr "Nutzungstyp"
+
+#: catalog/models.py
+msgid "OVP (original packaging)"
+msgstr "OVP (originalverpackt)"
+
+#: catalog/models.py
+msgid "Original title"
+msgstr "Originaltitel"
+
+#: catalog/models.py
+msgid "PDF"
+msgstr "PDF"
+
+#: catalog/models.py
+msgid "Pen-and-paper roleplaying game"
+msgstr "Pen-and-Paper-Rollenspiel"
+
+#: catalog/models.py
+msgid "Physical"
+msgstr "Physisch"
+
+#: catalog/models.py
+msgid "Platform"
+msgstr "Plattform"
+
+#: catalog/models.py
+msgid "Price"
+msgstr "Preis"
+
+#: catalog/models.py
+msgid "Publisher"
+msgstr "Publisher"
+
+#: catalog/models.py
+msgid "RPGGeek"
+msgstr "RPGGeek"
+
+#: catalog/models.py
+msgid "Director"
+msgstr "Regie"
+
+#: catalog/models.py
+msgid "Expected return date"
+msgstr "Rückgabedatum (erwartet)"
+
+#: catalog/models.py
+msgid "Actual return date"
+msgstr "Rückgabedatum (tatsächlich)"
+
+#: catalog/models.py
+msgid "Swiss franc (CHF)"
+msgstr "Schweizer Franken (CHF)"
+
+#: catalog/models.py
+msgid "Page count"
+msgstr "Seitenzahl"
+
+#: catalog/models.py
+msgid "Network/Streamer"
+msgstr "Sender/Streamer"
+
+#: catalog/models.py
+msgid "Series"
+msgstr "Serie"
+
+#: catalog/models.py
+msgid "Session info"
+msgstr "Session-Info"
+
+#: catalog/models.py
+msgid "Other"
+msgstr "Sonstiges"
+
+#: catalog/models.py
+msgid "Playing time (minutes)"
+msgstr "Spieldauer (Minuten)"
+
+#: catalog/models.py
+msgid "Seasons"
+msgstr "Staffeln"
+
+#: catalog/models.py
+msgid "Default currency"
+msgstr "Standardwährung"
+
+#: catalog/models.py
+msgid "Location"
+msgstr "Standort"
+
+#: catalog/models.py
+msgid "Start year"
+msgstr "Startjahr"
+
+#: catalog/models.py
+msgid "Status"
+msgstr "Status"
+
+#: catalog/models.py
+msgid "Steam"
+msgstr "Steam"
+
+#: catalog/models.py
+msgid "Studio"
+msgstr "Studio"
+
+#: catalog/models.py
+msgid "Sync data"
+msgstr "Sync-Daten"
+
+#: catalog/models.py
+msgid "System/ruleset"
+msgstr "System/Regelwerk"
+
+#: catalog/models.py
+msgid "Participants"
+msgstr "Teilnehmer"
+
+#: catalog/models.py
+msgid "Title"
+msgstr "Titel"
+
+#: catalog/models.py
+msgid "US dollar (USD)"
+msgstr "US-Dollar (USD)"
+
+#: catalog/models.py
+msgid "Ubisoft Connect"
+msgstr "Ubisoft Connect"
+
+#: catalog/models.py
+msgid "Book publisher"
+msgstr "Verlag"
+
+#: catalog/models.py
+msgid "Loan"
+msgstr "Verleih"
+
+#: catalog/models.py
+msgid "Loan date"
+msgstr "Verleihdatum"
+
+#: catalog/models.py
+msgid "Publication year"
+msgstr "Veröffentlichungsjahr"
+
+#: catalog/models.py
+msgid "Video game"
+msgstr "Videospiel"
+
+#: catalog/models.py
+msgid "Vinyl"
+msgstr "Vinyl"
+
+#: catalog/models.py
+msgid "Currency"
+msgstr "Währung"
+
+#: catalog/models.py
+msgid "Dice"
+msgstr "Würfel"
+
+#: catalog/models.py
+msgid "Last synced"
+msgstr "Zuletzt synchronisiert"
+
+#: catalog/models.py
+msgid "Returned"
+msgstr "Zurückgegeben"
+
+#: catalog/models.py
+msgid "Condition"
+msgstr "Zustand"
+
+#: catalog/models.py
+msgid "Overdue"
+msgstr "Überfällig"
+
+#: catalog/models.py
+#, python-format
+msgid "Settings for %(username)s"
+msgstr "Einstellungen von %(username)s"
+
+#: catalog/models.py
+#, python-format
+msgid "%(title)s - %(usage_type)s on %(date)s"
+msgstr "%(title)s - %(usage_type)s am %(date)s"
+
+#: catalog/models.py
+#, python-format
+msgid "%(title)s to %(borrower)s (%(status)s)"
+msgstr "%(title)s an %(borrower)s (%(status)s)"
+
+#: catalog/views.py
+msgid "unknown"
+msgstr "unbekannt"
+
+#: catalog/views.py
+msgid "Unknown"
+msgstr "Unbekannt"
+
+#: catalog/views.py
+msgid "Settings saved."
+msgstr "Einstellungen wurden gespeichert."
+
+#: catalog/views.py
+msgid "Medium created."
+msgstr "Medium wurde angelegt."
+
+#: catalog/views.py
+msgid "Medium updated."
+msgstr "Medium wurde aktualisiert."
+
+#: catalog/views.py
+msgid "Medium deleted."
+msgstr "Medium wurde gelöscht."
+
+#: catalog/views.py
+msgid "Genre created."
+msgstr "Genre wurde angelegt."
+
+#: catalog/views.py
+msgid "Genre deleted."
+msgstr "Genre wurde gelöscht."
+
+#: catalog/views.py
+msgid "Item added."
+msgstr "Item wurde hinzugefügt."
+
+#: catalog/views.py
+msgid "Item updated."
+msgstr "Item wurde aktualisiert."
+
+#: catalog/views.py
+msgid "Item deleted."
+msgstr "Item wurde gelöscht."
+
+#: catalog/views.py
+msgid "Usage added."
+msgstr "Nutzung wurde hinzugefügt."
+
+#: catalog/views.py
+msgid "Loan added."
+msgstr "Verleih wurde hinzugefügt."
+
+#: catalog/views.py
+msgid "Return recorded."
+msgstr "Rückgabe wurde erfasst."
+
+#: catalog/views.py
+#, python-format
+msgid "Search error: %(error)s"
+msgstr "Fehler bei der Suche: %(error)s"
+
+#: catalog/views.py
+#, python-format
+msgid "Reference to \"%(title)s\" added."
+msgstr "Referenz zu \"%(title)s\" hinzugefügt."
+
+#: catalog/views.py
+msgid "Please select a medium."
+msgstr "Bitte Medium auswählen."
+
+#: catalog/views.py
+msgid "External reference added."
+msgstr "Externe Referenz hinzugefügt."
+
+#: catalog/views.py
+msgid "External reference deleted."
+msgstr "Externe Referenz gelöscht."
+
+#: catalog/views.py
+#, python-format
+msgid "Sync successful: %(source)s"
+msgstr "Sync erfolgreich: %(source)s"
+
+#: catalog/views.py
+#, python-format
+msgid "Sync failed: %(source)s - %(error)s"
+msgstr "Sync fehlgeschlagen: %(source)s - %(error)s"
+
+#: catalog/services/sync.py
+msgid "No data"
+msgstr "Keine Daten"
+
+#: templates/catalog/_media_list.html
+msgid "Franchise:"
+msgstr "Franchise:"

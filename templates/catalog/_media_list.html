@@ -6,7 +6,7 @@
             <h3 class="text-xl font-bold mb-2">{{ media.title }}</h3>
             <p class="text-gray-600 mb-2">{{ media.get_media_type_display }}</p>
             {% if media.franchise %}
-                <p class="text-sm text-gray-500 mb-2">Franchise: {{ media.franchise }}</p>
+                <p class="text-sm text-gray-500 mb-2">{% trans "Franchise:" %} {{ media.franchise }}</p>
             {% endif %}
             <div class="flex gap-2 mt-4">
                 <a href="{% url 'catalog:detail' media.pk %}" class="bg-blue-600 text-white px-3 py-1 rounded text-sm hover:bg-blue-700">{% trans "Details" %}</a>
