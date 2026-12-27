@@ -102,6 +102,18 @@ def _form_context(user):
     }
 
 
+def _get_genre_descendant_ids(genre_id):
+    """Genre-ID plus IDs aller Untergenres (rekursiv)."""
+    ids = {genre_id}
+    frontier = [genre_id]
+    while frontier:
+        children = list(Genre.objects.filter(parent_id__in=frontier).values_list('id', flat=True))
+        new = [c for c in children if c not in ids]
+        ids.update(new)
+        frontier = new
+    return ids
+
+
 def _get_default_currency(user):
     s = UserSettings.objects.filter(user=user).first()
     return s.default_currency if s else 'EUR'
@@ -136,7 +148,9 @@ def media_list(request):
 
     genre = request.GET.get('genre', '')
     if genre and genre.isdigit():
-        media_items = media_items.filter(genres__id=int(genre))
+        # Hauptgenre schliesst alle Untergenres ein
+        genre_ids = _get_genre_descendant_ids(int(genre))
+        media_items = media_items.filter(genres__id__in=genre_ids).distinct()
     else:
         genre = ''
 
