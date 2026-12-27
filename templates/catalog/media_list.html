@@ -11,6 +11,13 @@ document.addEventListener('DOMContentLoaded', function() {
         placeholder: 'Genre filtern, z.B. Steampunk...',
         allowEmptyOption: true,
         maxOptions: 500,
+        selectOnTab: false,
+        onType: function() {
+            // Ersten Treffer nicht vormarkieren, damit Enter nichts ungewollt uebernimmt.
+            // Auswahl erfolgt per Klick oder bewusster Pfeiltasten-Navigation.
+            const self = this;
+            setTimeout(function() { self.setActiveOption(null); }, 0);
+        },
         onChange: function() {
             // HTMX-Trigger zuverlaessig bediefen
             document.getElementById('genre-filter')
