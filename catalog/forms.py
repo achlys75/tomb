@@ -1,14 +1,14 @@
 from django import forms
 from .models import (Media, MediaItem, Genre, RPCDetail, BookDetail, FilmDetail,
                      SerieDetail, MusikDetail, BoardGameDetail, VideospielDetail,
-                     MediaUsage, MediaLoan)
+                     MediaUsage, MediaLoan, UserSettings)
 
 
 class MediaForm(forms.ModelForm):
     class Meta:
         model = Media
         fields = ['title', 'original_title', 'media_type', 'genres', 'description', 'franchise',
-                  'purchase_date', 'purchase_price', 'location', 'condition', 'condition_notes',
+                  'purchase_date', 'purchase_price', 'currency', 'location', 'condition', 'condition_notes',
                   'drm', 'is_digital', 'is_physical']
         widgets = {
             'description': forms.Textarea(attrs={'rows': 4}),
@@ -18,6 +18,19 @@ class MediaForm(forms.ModelForm):
             'franchise': forms.TextInput(attrs={'list': 'franchise-list', 'autocomplete': 'off'}),
             'location': forms.TextInput(attrs={'list': 'location-list', 'autocomplete': 'off'}),
         }
+
+
+    def clean(self):
+        cleaned = super().clean()
+        if not cleaned.get('is_digital') and cleaned.get('media_type') != 'ebook':
+            cleaned['drm'] = ''
+        return cleaned
+
+
+class UserSettingsForm(forms.ModelForm):
+    class Meta:
+        model = UserSettings
+        fields = ['default_currency']
 
 
 class GenreForm(forms.ModelForm):
