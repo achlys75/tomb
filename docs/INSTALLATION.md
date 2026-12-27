@@ -7,6 +7,7 @@ English version. German: [INSTALLATION.de.md](INSTALLATION.de.md)
 - Python 3.11+
 - PostgreSQL 12+
 - Git
+- gettext with `msgfmt` for the German message catalog
 
 ## Quick start
 
@@ -41,6 +42,7 @@ Edit `.env` and set:
 - `DB_NAME`, `DB_USER`, `DB_PASSWORD` for your PostgreSQL database
 - `DJANGO_ALLOWED_HOSTS` (your domain or localhost)
 - `CSRF_TRUSTED_ORIGINS` (`https://yourdomain.com` if behind a proxy)
+- `TOMB_LANGUAGE`: `de` (default) or `en`; users can still switch languages in the UI
 
 ### 5. Set up the database
 
@@ -50,6 +52,9 @@ createdb tomb
 
 # Run migrations
 python manage.py migrate
+
+# Compile the German translations
+python manage.py compilemessages
 
 # Create a superuser
 python manage.py createsuperuser

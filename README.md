@@ -17,6 +17,7 @@ Comprehensive open-source media database built with Django.
 - External references and sync (RPGGeek, BoardGameGeek, Discogs)
 - Multi-user support
 - Responsive web interface with HTMX and Tailwind CSS
+- English and German user interface
 
 ## Tech Stack
 
@@ -34,7 +35,7 @@ Quick start: `scripts/install.sh` once, then `scripts/update.sh` for every updat
 
 The curated genre list is documented in [docs/genres.md](docs/genres.md).
 Import it with `python manage.py seed_genres` (idempotent).
-Additional genres can be created in the web UI under "Genres verwalten".
+Additional genres can be created in the web UI under "Manage genres".
 
 ## License
 

@@ -1,4 +1,5 @@
 import subprocess
+import unicodedata
 
 from django.conf import settings as django_settings
 from django.shortcuts import render, redirect, get_object_or_404
@@ -28,24 +29,22 @@ DETAIL_FORM_MAP = {
 
 
 GENRE_ROOT_MAP = {
-    'buch': ['Belletristik', 'Sachbuch', 'Kinder- und Jugendbuch', 'Lyrik', 'Drama', 'Comic und Manga'],
-    'ebook': ['Belletristik', 'Sachbuch', 'Kinder- und Jugendbuch', 'Lyrik', 'Drama', 'Comic und Manga'],
-    'hoerbuch': ['Belletristik', 'Sachbuch', 'Kinder- und Jugendbuch', 'Lyrik', 'Drama', 'Comic und Manga'],
-    'film': ['Film und Serie'],
-    'serie': ['Film und Serie'],
-    'musik': ['Musik'],
-    'rpg': ['Rollenspiel'],
-    'brettspiel': ['Brettspiel'],
-    'videospiel': ['Videospiel'],
+    'buch': ['Fiction', 'Non-fiction', "Children's and Young Adult Books", 'Poetry', 'Drama', 'Comics and Manga'],
+    'ebook': ['Fiction', 'Non-fiction', "Children's and Young Adult Books", 'Poetry', 'Drama', 'Comics and Manga'],
+    'hoerbuch': ['Fiction', 'Non-fiction', "Children's and Young Adult Books", 'Poetry', 'Drama', 'Comics and Manga'],
+    'film': ['Film and Series'],
+    'serie': ['Film and Series'],
+    'musik': ['Music'],
+    'rpg': ['Roleplaying game'],
+    'brettspiel': ['Board game'],
+    'videospiel': ['Video game'],
 }
 
 
-def _german_sort_key(text):
-    """Sortierschluessel nach deutscher Alphabetik (Umlaute wie Grundbuchstaben)."""
-    t = text.lower()
-    for a, b in [('ä', 'a'), ('ö', 'o'), ('ü', 'u'), ('ß', 'ss')]:
-        t = t.replace(a, b)
-    return t
+def _genre_sort_key(text):
+    """Locale-independent alphabetical key for translated genre names."""
+    normalized = unicodedata.normalize('NFKD', text.casefold())
+    return ''.join(char for char in normalized if not unicodedata.combining(char))
 
 
 def _get_genre_tree():
@@ -63,18 +62,20 @@ def _get_genre_tree():
     entries = []
 
     def walk(node, depth, root_name, parent_path):
-        path = f"{parent_path} → {node.name}" if parent_path else node.name
+        display_name = node.display_name()
+        path = f"{parent_path} → {display_name}" if parent_path else display_name
         entries.append({
             'genre': node,
             'id': str(node.id),
             'depth': depth,
+            'name': display_name,
             'path': path,
             'root': root_name,
         })
-        for child in sorted(children.get(node.id, []), key=lambda g: _german_sort_key(g.name)):
+        for child in sorted(children.get(node.id, []), key=lambda g: _genre_sort_key(g.display_name())):
             walk(child, depth + 1, root_name, path)
 
-    for root in sorted(roots, key=lambda g: _german_sort_key(g.name)):
+    for root in sorted(roots, key=lambda g: _genre_sort_key(g.display_name())):
         walk(root, 0, root.name, '')
     return entries
 

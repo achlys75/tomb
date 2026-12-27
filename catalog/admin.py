@@ -6,7 +6,7 @@ from .models import (Media, MediaItem, Genre, RPCDetail, BookDetail, FilmDetail,
 
 @admin.register(Genre)
 class GenreAdmin(admin.ModelAdmin):
-    list_display = ['name', 'parent']
+    list_display = ['display_name', 'parent']
     list_filter = ['parent']
     search_fields = ['name']
 

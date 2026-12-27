@@ -66,10 +66,15 @@ class Genre(models.Model):
             models.UniqueConstraint(fields=['name', 'parent'], name='unique_genre_name_parent'),
         ]
 
+    def display_name(self):
+        """Translate cataloged names; other names fall back to the stored value."""
+        return gettext(self.name)
+    display_name.short_description = _('Name')
+
     def __str__(self):
         if self.parent:
-            return f"{self.parent} → {self.name}"
-        return self.name
+            return f"{self.parent} → {self.display_name()}"
+        return self.display_name()
 
 
 class Media(models.Model):

@@ -1,26 +1,29 @@
 from django.core.management.base import BaseCommand
+from django.utils.translation import gettext as _
 from catalog.models import Genre
 from catalog.management.commands.seed_genres import GENRES, _create
 
 
 class Command(BaseCommand):
-    help = ('Löscht ALLE Genres und baut die kuratierte Liste neu auf. '
-            'Genre-Zuordnungen an Medien gehen dabei verloren.')
+    help = _(
+        'Deletes ALL genres and rebuilds the curated list. '
+        'Media genre assignments are lost.'
+    )
 
     def add_arguments(self, parser):
         parser.add_argument(
             '--noinput', action='store_true',
-            help='Ohne Rückfrage löschen (für Skripte).'
+            help=_('Delete without confirmation (for scripts).')
         )
 
     def handle(self, *args, **options):
         if not options['noinput']:
-            confirm = input(
-                'Wirklich ALLE Genres löschen? '
-                'Genre-Zuordnungen an Medien gehen verloren. (yes/no): '
-            )
+            confirm = input(_(
+                'Really delete ALL genres? '
+                'Media genre assignments will be lost. (yes/no): '
+            ))
             if confirm != 'yes':
-                self.stdout.write('Abgebrochen.')
+                self.stdout.write(_('Cancelled.'))
                 return
 
         old_count = Genre.objects.count()
@@ -31,5 +34,8 @@ class Command(BaseCommand):
             created += _create(name, None, children)
 
         self.stdout.write(self.style.SUCCESS(
-            f'{old_count} alte Genres gelöscht, {created} neu angelegt.'
+            _('%(old_count)d old genres deleted, %(created)d created.') % {
+                'old_count': old_count,
+                'created': created,
+            }
         ))

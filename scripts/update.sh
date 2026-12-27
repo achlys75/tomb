@@ -136,9 +136,9 @@ if [ -f "$APP_DIR/requirements.txt" ]; then
     log_info "Requirements aktuell"
 fi
 
-# 5. Migrationen
+# 5. Migrationen und Übersetzungen
 echo ""
-echo "=== Schritt 5/8: Migrationen ==="
+echo "=== Schritt 5/8: Migrationen und Übersetzungen ==="
 PENDING=$(python manage.py showmigrations --plan 2>/dev/null | grep -c '^\[ \]' || true)
 if [ "$PENDING" -gt 0 ] 2>/dev/null; then
     log_warn "$PENDING ausstehende Migrationen"
@@ -151,6 +151,13 @@ if [ "$PENDING" -gt 0 ] 2>/dev/null; then
 else
     log_info "Keine neuen Migrationen"
 fi
+
+if ! python manage.py compilemessages; then
+    log_error "Übersetzungen konnten nicht kompiliert werden!"
+    log_warn "Rollback: gunzip -c $BACKUP_FILE | psql $DB_NAME"
+    exit 1
+fi
+log_info "Übersetzungen kompiliert"
 
 # 6. Static Files
 echo ""

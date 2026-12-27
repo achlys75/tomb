@@ -7,6 +7,7 @@ English version: [INSTALLATION.md](INSTALLATION.md)
 - Python 3.11+
 - PostgreSQL 12+
 - Git
+- gettext mit `msgfmt` für den deutschen Nachrichtenkatalog
 
 ## Schnellstart
 
@@ -41,6 +42,7 @@ Editiere `.env` und setze:
 - `DB_NAME`, `DB_USER`, `DB_PASSWORD` für deine PostgreSQL-Datenbank
 - `DJANGO_ALLOWED_HOSTS` (deine Domain oder localhost)
 - `CSRF_TRUSTED_ORIGINS` (https://deinedomain.com falls hinter Proxy)
+- `TOMB_LANGUAGE`: `de` (Standard) oder `en`; Nutzer können die Sprache in der Oberfläche trotzdem umschalten
 
 ### 5. Datenbank einrichten
 
@@ -50,6 +52,9 @@ createdb tomb
 
 # Migrationen ausführen
 python manage.py migrate
+
+# Deutsche Übersetzungen kompilieren
+python manage.py compilemessages
 
 # Superuser erstellen
 python manage.py createsuperuser

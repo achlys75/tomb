@@ -48,6 +48,7 @@ DJANGO_SECRET_KEY=<generiere-mit-python>
 DEBUG=False
 DJANGO_ALLOWED_HOSTS=localhost,127.0.0.1,deinedomain.uberspace.de
 CSRF_TRUSTED_ORIGINS=https://deinedomain.uberspace.de
+TOMB_LANGUAGE=de
 
 DB_NAME=<deinuser>_tomb
 DB_USER=<deinuser>
@@ -56,10 +57,16 @@ DB_HOST=localhost
 DB_PORT=5432
 ```
 
+`TOMB_LANGUAGE` legt die verbindliche Standardsprache auf `de` oder `en` fest.
+Nutzer können die Sprache in der Oberfläche trotzdem umschalten. Englisch ist
+die Ausgangssprache; für deutsche Übersetzungen wird der kompilierte
+Nachrichtenkatalog benötigt.
+
 ### 5. Migrationen
 
 ```bash
 python manage.py migrate
+python manage.py compilemessages
 python manage.py createsuperuser
 python manage.py seed_genres
 python manage.py collectstatic
@@ -116,9 +123,10 @@ Für den laufenden Betrieb gibt es Skripte unter `scripts/`.
 bash ~/tomb/scripts/install.sh
 ```
 
-Das Skript fragt Datenbankname, Port und Domain ab und schreibt die
-Konfiguration nach `~/.tomb.conf`. Eine vorhandene `.env` wird nicht
-überschrieben.
+Das Skript fragt unter anderem Datenbankname, Port, Domain und Standardsprache
+(`de` oder `en`) ab und schreibt die Konfiguration nach `~/.tomb.conf`. Es
+erstellt `.env` nur, wenn die Datei noch nicht vorhanden ist. Bei einer
+vorhandenen `.env` muss `TOMB_LANGUAGE` manuell gesetzt werden.
 
 ### Update
 
@@ -127,8 +135,8 @@ Konfiguration nach `~/.tomb.conf`. Eine vorhandene `.env` wird nicht
 ```
 
 Ablauf: Versionsprüfung gegen GitHub, Datenbank-Backup nach `~/backups/tomb/`,
-`git pull`, Requirements, Migrationen, Static Files, Gunicorn-Neustart,
-Health-Check. Bei Fehlern bricht das Skript ab und nennt den Backup-Pfad für
+`git pull`, Requirements, Migrationen, Übersetzungen kompilieren, Static Files,
+Gunicorn-Neustart, Health-Check. Bei Fehlern bricht das Skript ab und nennt den Backup-Pfad für
 ein manuelles Rollback:
 
 ```bash
@@ -140,12 +148,18 @@ Hinweis: Das Backup umfasst nur das `public`-Schema (Django-Tabellen).
 ### Release
 
 ```bash
-bash ~/tomb/scripts/release.sh v0.2.0
+bash ~/tomb/scripts/release.sh v0.2.1-beta.1
 ```
 
-Erstellt einen annotierten Git-Tag und pusht ihn. Auf GitHub wird daraus ein
+Die Version wird explizit angegeben; das Skript erhöht sie nicht automatisch.
+Es erstellt einen annotierten Git-Tag und pusht ihn. Auf GitHub wird daraus ein
 Release erzeugt (Releases → Draft a new release → Tag auswählen).
-Semantic Versioning: vMAJOR.MINOR.PATCH.
+
+Semantic Versioning: vMAJOR.MINOR.PATCH. Testversionen verwenden eine ungerade
+Patchnummer und ein Beta-Suffix, zum Beispiel `v0.2.1-beta.1`, und müssen auf
+GitHub als Pre-Release markiert werden. Das Skript weist Beta-Versionen mit
+gerader Patchnummer zurück. Stabile Versionen verwenden die Form
+`vMAJOR.MINOR.PATCH` und werden ebenfalls explizit angegeben.
 
 ### Genre-Grundliste
 

@@ -614,7 +614,7 @@ msgstr "BoardGameGeek"
 msgid "Box Set"
 msgstr "Box Set"
 
-#: catalog/models.py
+#: catalog/models.py catalog/management/commands/seed_genres.py
 msgid "Board game"
 msgstr "Brettspiel"
 
@@ -842,7 +842,7 @@ msgstr "Mindestalter"
 msgid "Miniature"
 msgstr "Miniatur"
 
-#: catalog/models.py
+#: catalog/models.py catalog/management/commands/seed_genres.py
 msgid "Music"
 msgstr "Musik"
 
@@ -1014,7 +1014,7 @@ msgstr "Verleihdatum"
 msgid "Publication year"
 msgstr "Veröffentlichungsjahr"
 
-#: catalog/models.py
+#: catalog/models.py catalog/management/commands/seed_genres.py
 msgid "Video game"
 msgstr "Videospiel"
 
@@ -1156,3 +1156,1140 @@ msgstr "Keine Daten"
 #: templates/catalog/_media_list.html
 msgid "Franchise:"
 msgstr "Franchise:"
+
+# Dynamic curated genre names. These msgids are maintained manually because
+# makemessages cannot extract values loaded from the database.
+
+#: catalog/management/commands/seed_genres.py
+msgid "2D Platformer"
+msgstr "2D-Plattformer"
+
+#: catalog/management/commands/seed_genres.py
+msgid "3D Platformer"
+msgstr "3D-Plattformer"
+
+#: catalog/management/commands/seed_genres.py
+msgid "4X"
+msgstr "4X"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Action"
+msgstr "Action"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Action Horror"
+msgstr "Action Horror"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Action-RPG"
+msgstr "Action-RPG"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Adventure"
+msgstr "Adventure"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Adventure Fiction"
+msgstr "Abenteuer"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Adventure Film"
+msgstr "Abenteuer"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Alternative"
+msgstr "Alternative"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Ambient"
+msgstr "Ambient"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Anarcho-Punk"
+msgstr "Anarcho-Punk"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Animation"
+msgstr "Animation"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Anime"
+msgstr "Anime"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Antiquity"
+msgstr "Antike"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Art"
+msgstr "Kunst"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Ballad"
+msgstr "Ballade"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Baroque"
+msgstr "Barock"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Basketball"
+msgstr "Basketball"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Battle Royale"
+msgstr "Battle Royale"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Beat 'em up"
+msgstr "Beat 'em up"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Bebop"
+msgstr "Bebop"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Biography"
+msgstr "Biografie"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Black Comedy"
+msgstr "Schwarze Komödie"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Black Metal"
+msgstr "Black Metal"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Bluegrass"
+msgstr "Bluegrass"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Blues"
+msgstr "Blues"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Blues Rock"
+msgstr "Blues Rock"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Cartoon"
+msgstr "Zeichentrick"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Chicago Blues"
+msgstr "Chicago Blues"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Children's and Young Adult Books"
+msgstr "Kinder- und Jugendbuch"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Children's Book"
+msgstr "Kinderbuch"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Classic Rock"
+msgstr "Classic Rock"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Classical"
+msgstr "Klassik"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Comedy"
+msgstr "Komödie"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Comic"
+msgstr "Comic"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Comics and Manga"
+msgstr "Comic und Manga"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Coming-of-Age"
+msgstr "Coming-of-Age"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Computer Animation"
+msgstr "Computeranimation"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Conscious Hip-Hop"
+msgstr "Conscious Hip-Hop"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Construction Simulation"
+msgstr "Aufbausimulation"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Contemporary Classical"
+msgstr "Zeitgenössische Musik"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Contemporary Folk"
+msgstr "Contemporary Folk"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Contemporary Romance"
+msgstr "Contemporary Romance"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Cookbook"
+msgstr "Kochbuch"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Cool Jazz"
+msgstr "Cool Jazz"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Cooperative"
+msgstr "Kooperativ"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Cosmic Horror"
+msgstr "Cosmic Horror"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Country"
+msgstr "Country"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Country Rock"
+msgstr "Country Rock"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Cozy Mystery"
+msgstr "Cozy Mystery"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Crime"
+msgstr "Krimi"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Crust Punk"
+msgstr "Crust Punk"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Cyberpunk"
+msgstr "Cyberpunk"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Dance-Pop"
+msgstr "Dance-Pop"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Dancehall"
+msgstr "Dancehall"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Dark Fantasy"
+msgstr "Dark Fantasy"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Death Metal"
+msgstr "Death Metal"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Deckbuilding"
+msgstr "Deckbuilding"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Delta Blues"
+msgstr "Delta Blues"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Documentary"
+msgstr "Dokumentarfilm"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Drama"
+msgstr "Drama"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Drill"
+msgstr "Drill"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Driving Simulation"
+msgstr "Fahrsimulation"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Drum and Bass"
+msgstr "Drum and Bass"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Dub"
+msgstr "Dub"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Dubstep"
+msgstr "Dubstep"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Dystopia"
+msgstr "Dystopie"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Dystopian Young Adult Literature"
+msgstr "Dystopische Jugendliteratur"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Early Reader Book"
+msgstr "Erstleserbuch"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Electric Blues"
+msgstr "Electric Blues"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Electronic"
+msgstr "Elektronisch"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Enthusiast Game"
+msgstr "Kennerspiel"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Epic"
+msgstr "Epos"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Epic Fantasy"
+msgstr "Epic Fantasy"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Essays"
+msgstr "Essays"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Fables"
+msgstr "Fabeln"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Fairy Tales"
+msgstr "Märchen"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Fairy Tales and Legends"
+msgstr "Märchen und Sagen"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Family"
+msgstr "Familie"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Family Game"
+msgstr "Familienspiel"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Fantasy"
+msgstr "Fantasy"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Fiction"
+msgstr "Belletristik"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Fighting"
+msgstr "Fighting"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Film and Series"
+msgstr "Film und Serie"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Film Music"
+msgstr "Filmmusik"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Film Noir"
+msgstr "Film Noir"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Flight Simulation"
+msgstr "Flugsimulation"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Folk"
+msgstr "Folk"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Folk Music"
+msgstr "Volksmusik"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Folk Rock"
+msgstr "Folk Rock"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Football"
+msgstr "Fußball"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Found Footage"
+msgstr "Found Footage"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Franco-Belgian Comic"
+msgstr "Frankobelgischer Comic"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Free Jazz"
+msgstr "Free Jazz"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Free Verse"
+msgstr "Freie Verse"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Fusion"
+msgstr "Fusion"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Gangsta Rap"
+msgstr "Gangsta Rap"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Gothic"
+msgstr "Gothic"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Graphic Novel"
+msgstr "Graphic Novel"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Guidebook"
+msgstr "Ratgeber"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Hack and Slash"
+msgstr "Hack and Slash"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Haiku"
+msgstr "Haiku"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Hard Rock"
+msgstr "Hard Rock"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Hardboiled"
+msgstr "Hardboiled"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Hardcore Punk"
+msgstr "Hardcore Punk"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Heavy Metal"
+msgstr "Heavy Metal"
+
+#: catalog/management/commands/seed_genres.py
+msgid "High Fantasy"
+msgstr "High Fantasy"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Hip-Hop"
+msgstr "Hip-Hop"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Historical"
+msgstr "Historisch"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Historical Crime"
+msgstr "Historischer Krimi"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Historical Film"
+msgstr "Historie"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Historical Novel"
+msgstr "Historischer Roman"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Historical Romance"
+msgstr "Historical Romance"
+
+#: catalog/management/commands/seed_genres.py
+msgid "History"
+msgstr "Geschichte"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Honky Tonk"
+msgstr "Honky Tonk"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Horror"
+msgstr "Horror"
+
+#: catalog/management/commands/seed_genres.py
+msgid "House"
+msgstr "House"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Humanities"
+msgstr "Geisteswissenschaft"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Ice Hockey"
+msgstr "Eishockey"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Independent Comic"
+msgstr "Independent Comic"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Indie"
+msgstr "Indie"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Jazz"
+msgstr "Jazz"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Josei"
+msgstr "Josei"
+
+#: catalog/management/commands/seed_genres.py
+msgid "JRPG"
+msgstr "JRPG"
+
+#: catalog/management/commands/seed_genres.py
+msgid "K-Pop"
+msgstr "K-Pop"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Kodomo"
+msgstr "Kodomo"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Legacy"
+msgstr "Legacy"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Legends"
+msgstr "Legenden"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Life Simulation"
+msgstr "Lebenssimulation"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Logic Puzzle"
+msgstr "Logikrätsel"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Lovers Rock"
+msgstr "Lovers Rock"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Low Fantasy"
+msgstr "Low Fantasy"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Manga"
+msgstr "Manga"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Match-3"
+msgstr "Match-3"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Metal"
+msgstr "Metal"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Middle Ages"
+msgstr "Mittelalter"
+
+#: catalog/management/commands/seed_genres.py
+msgid "MMORPG"
+msgstr "MMORPG"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Monster"
+msgstr "Monster"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Motown"
+msgstr "Motown"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Musical"
+msgstr "Musical"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Mystery"
+msgstr "Mystery"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Mystery and Investigation"
+msgstr "Mystery und Investigation"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Mystery Thriller"
+msgstr "Mysterythriller"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Myths"
+msgstr "Mythen"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Natural Science"
+msgstr "Naturwissenschaft"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Non-fiction"
+msgstr "Sachbuch"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Nordic Noir"
+msgstr "Nordic Noir"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Northern Soul"
+msgstr "Northern Soul"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Novel"
+msgstr "Roman"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Old School"
+msgstr "Old School"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Outlaw Country"
+msgstr "Outlaw Country"
+
+#: catalog/management/commands/seed_genres.py
+msgid "P-Funk"
+msgstr "P-Funk"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Parody"
+msgstr "Parodie"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Party"
+msgstr "Party"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Philosophy"
+msgstr "Philosophie"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Physics Puzzle"
+msgstr "Physics Puzzle"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Picture Book"
+msgstr "Bilderbuch"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Platformer"
+msgstr "Plattformer"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Poetry"
+msgstr "Lyrik"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Point-and-Click"
+msgstr "Point-and-Click"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Police Procedural"
+msgstr "Police Procedural"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Political Thriller"
+msgstr "Politthriller"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Politics"
+msgstr "Politik"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Pop"
+msgstr "Pop"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Pop-Punk"
+msgstr "Pop-Punk"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Popular Science"
+msgstr "Populärwissenschaft"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Post-Apocalyptic"
+msgstr "Postapokalypse"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Power Metal"
+msgstr "Power Metal"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Precision Platformer"
+msgstr "Precision Platformer"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Progressive Rock"
+msgstr "Progressive Rock"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Psychological Horror"
+msgstr "Psychologischer Horror"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Psychological Thriller"
+msgstr "Psychothriller"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Punk"
+msgstr "Punk"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Punk Rock"
+msgstr "Punk Rock"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Puzzle"
+msgstr "Puzzle"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Racing"
+msgstr "Racing"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Read-Aloud Book"
+msgstr "Vorlesebuch"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Real-Time Strategy"
+msgstr "Echtzeitstrategie"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Reggae"
+msgstr "Reggae"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Rock"
+msgstr "Rock"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Roguelike"
+msgstr "Roguelike"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Roleplaying game"
+msgstr "Rollenspiel"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Romance"
+msgstr "Romantik"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Romance Novel"
+msgstr "Liebesroman"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Romantasy"
+msgstr "Romantasy"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Romantic Comedy"
+msgstr "Romantic Comedy"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Romantic Era"
+msgstr "Romantik"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Romantic Suspense"
+msgstr "Romantic Suspense"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Roots Reggae"
+msgstr "Roots Reggae"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Sagas"
+msgstr "Sagen"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Satire"
+msgstr "Satire"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Schlager"
+msgstr "Schlager"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Science"
+msgstr "Wissenschaft"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Science Fiction"
+msgstr "Science Fiction"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Screwball Comedy"
+msgstr "Screwball Comedy"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Seinen"
+msgstr "Seinen"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Shooter"
+msgstr "Shooter"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Short Stories"
+msgstr "Kurzgeschichten"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Shōjo"
+msgstr "Shōjo"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Shōnen"
+msgstr "Shōnen"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Simulation"
+msgstr "Simulation"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Singer-Songwriter"
+msgstr "Singer-Songwriter"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Slam Poetry"
+msgstr "Slam Poetry"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Slapstick"
+msgstr "Slapstick"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Slasher"
+msgstr "Slasher"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Social Science"
+msgstr "Sozialwissenschaft"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Solarpunk"
+msgstr "Solarpunk"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Solo"
+msgstr "Solo"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Sonnet"
+msgstr "Sonett"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Soul and Funk"
+msgstr "Soul und Funk"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Soundtrack"
+msgstr "Soundtrack"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Southern Soul"
+msgstr "Southern Soul"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Space Opera"
+msgstr "Space Opera"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Splatter"
+msgstr "Splatter"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Sport"
+msgstr "Sport"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Sports"
+msgstr "Sports"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Steampunk"
+msgstr "Steampunk"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Stop-Motion"
+msgstr "Stop-Motion"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Strategy"
+msgstr "Strategie"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Superheroes"
+msgstr "Superhelden"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Supernatural"
+msgstr "Supernatural"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Survival Horror"
+msgstr "Survival Horror"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Swing"
+msgstr "Swing"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Sword & Sorcery"
+msgstr "Sword & Sorcery"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Symphonic Metal"
+msgstr "Symphonic Metal"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Synthpop"
+msgstr "Synthpop"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Tactical RPG"
+msgstr "Tactical RPG"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Techno"
+msgstr "Techno"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Techno-Thriller"
+msgstr "Technothriller"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Technology"
+msgstr "Technik"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Text Adventure"
+msgstr "Textadventure"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Thrash Metal"
+msgstr "Thrash Metal"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Thriller"
+msgstr "Thriller"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Tower Defense"
+msgstr "Tower Defense"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Tragedy"
+msgstr "Tragödie"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Tragicomedy"
+msgstr "Tragikomödie"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Trance"
+msgstr "Trance"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Trap"
+msgstr "Trap"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Travel"
+msgstr "Reise"
+
+#: catalog/management/commands/seed_genres.py
+msgid "True Crime"
+msgstr "True Crime"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Turn-Based Strategy"
+msgstr "Rundenstrategie"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Underground"
+msgstr "Underground"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Urban Fantasy"
+msgstr "Urban Fantasy"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Video Game Music"
+msgstr "Videospielmusik"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Viennese Classical"
+msgstr "Wiener Klassik"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Visual Novel"
+msgstr "Visual Novel"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Walking Simulator"
+msgstr "Walking Simulator"
+
+#: catalog/management/commands/seed_genres.py
+msgid "War Film"
+msgstr "Kriegsfilm"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Webcomic"
+msgstr "Webcomic"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Western"
+msgstr "Western"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Whodunit"
+msgstr "Whodunit"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Worker Placement"
+msgstr "Worker Placement"
+
+#: catalog/management/commands/seed_genres.py
+msgid "World War II"
+msgstr "Zweiter Weltkrieg"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Young Adult Book"
+msgstr "Jugendbuch"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Young Adult Fantasy"
+msgstr "Jugendfantasy"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Zombie"
+msgstr "Zombie"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Creates the curated base genre list (idempotent, up to three levels)."
+msgstr "Legt die kuratierte Genre-Grundliste an (idempotent, bis zu drei Ebenen)."
+
+#: catalog/management/commands/seed_genres.py
+#, python-format
+msgid "Done. %(count)d new genres created."
+msgstr "Fertig. %(count)d neue Genres angelegt."
+
+#: catalog/management/commands/reset_genres.py
+msgid "Deletes ALL genres and rebuilds the curated list. Media genre assignments are lost."
+msgstr "Löscht ALLE Genres und baut die kuratierte Liste neu auf. Genre-Zuordnungen an Medien gehen dabei verloren."
+
+#: catalog/management/commands/reset_genres.py
+msgid "Delete without confirmation (for scripts)."
+msgstr "Ohne Rückfrage löschen (für Skripte)."
+
+#: catalog/management/commands/reset_genres.py
+msgid "Really delete ALL genres? Media genre assignments will be lost. (yes/no): "
+msgstr "Wirklich ALLE Genres löschen? Genre-Zuordnungen an Medien gehen verloren. (yes/no): "
+
+#: catalog/management/commands/reset_genres.py
+msgid "Cancelled."
+msgstr "Abgebrochen."
+
+#: catalog/management/commands/reset_genres.py
+#, python-format
+msgid "%(old_count)d old genres deleted, %(created)d created."
+msgstr "%(old_count)d alte Genres gelöscht, %(created)d neu angelegt."
+
+#: templates/registration/password_reset.html
+msgid "Reset password"
+msgstr "Passwort zurücksetzen"
+
+#: templates/registration/password_reset.html
+msgid "Enter your email address. You will receive a link to reset your password."
+msgstr "Gib deine E-Mail-Adresse ein. Du erhältst einen Link zum Zurücksetzen."
+
+#: templates/registration/password_reset.html
+msgid "Request link"
+msgstr "Link anfordern"
+
+#: templates/registration/password_reset_complete.html
+msgid "Password changed"
+msgstr "Passwort geändert"
+
+#: templates/registration/password_reset_complete.html
+msgid "Your password has been changed successfully."
+msgstr "Dein Passwort wurde erfolgreich geändert."
+
+#: templates/registration/password_reset_complete.html
+msgid "Go to login"
+msgstr "Zum Login"
+
+#: templates/registration/password_reset_confirm.html
+msgid "New password"
+msgstr "Neues Passwort"
+
+#: templates/registration/password_reset_confirm.html
+msgid "Set a new password"
+msgstr "Neues Passwort setzen"
+
+#: templates/registration/password_reset_confirm.html
+msgid "Change password"
+msgstr "Passwort ändern"
+
+#: templates/registration/password_reset_confirm.html
+msgid "The link is invalid or has expired."
+msgstr "Der Link ist ungültig oder abgelaufen."
+
+#: templates/registration/password_reset_confirm.html
+msgid "Request a new link"
+msgstr "Neuen Link anfordern"
+
+#: templates/registration/password_reset_done.html
+msgid "Email sent"
+msgstr "E-Mail gesendet"
+
+#: templates/registration/password_reset_done.html
+msgid "We sent you a link to reset your password."
+msgstr "Wir haben dir einen Link zum Zurücksetzen deines Passworts gesendet."
+
+#: templates/registration/password_reset_done.html
+msgid "Back to login"
+msgstr "Zurück zum Login"
+
+#: templates/registration/password_reset_email.html
+msgid "Hello,"
+msgstr "Hallo,"
+
+#: templates/registration/password_reset_email.html
+msgid "You receive this email because you requested a password reset for your TOMB account."
+msgstr "Du erhältst diese E-Mail, weil du dein Passwort für TOMB zurücksetzen möchtest."
+
+#: templates/registration/password_reset_email.html
+msgid "Click the following link to set a new password:"
+msgstr "Klicke auf den folgenden Link, um ein neues Passwort zu setzen:"
+
+#: templates/registration/password_reset_email.html
+msgid "If you did not request this email, you can ignore it."
+msgstr "Wenn du diese E-Mail nicht angefordert hast, ignoriere sie einfach."
+
+#: templates/registration/password_reset_email.html
+msgid "Kind regards"
+msgstr "Viele Grüße"

@@ -1,7 +1,8 @@
 #!/bin/bash
 # TOMB Release-Skript
-# Usage: ./scripts/release.sh [version]
-# Erstellt Git Tag und pusht ihn zu GitHub
+# Usage: ./scripts/release.sh <version>
+# Erstellt Git Tag und pusht ihn zu GitHub.
+# Testversionen: vX.Y.Z-beta.N mit ungeradem Z.
 
 set -e
 
@@ -31,31 +32,30 @@ fi
 LAST_TAG=$(git describe --tags --abbrev=0 2>/dev/null || echo "none")
 log_info "Letzter Tag: $LAST_TAG"
 
-# Version bestimmen
-if [ -n "$1" ]; then
-    VERSION="$1"
-else
-    # Automatisch Patch-Version erhöhen
-    if [ "$LAST_TAG" = "none" ]; then
-        VERSION="v0.1.0"
-    else
-        # v0.1.0 -> v0.1.1 (Patch erhöhen)
-        VERSION=$(echo "$LAST_TAG" | awk -F. -v OFS=. '{
-            if ($3 ~ /^[0-9]+$/) { $3 = $3 + 1 } else { $3 = 1 }
-            print $1, $2, $3
-        }')
-        # v-Präfix sicherstellen
-        [[ "$VERSION" != v* ]] && VERSION="v$VERSION"
-    fi
-    log_info "Schlage Version vor: $VERSION"
+# Version explizit bestimmen, damit Test- und Stable-Releases nicht
+# versehentlich dieselbe Nummer oder die falsche Patch-Parität bekommen.
+if [ -z "$1" ]; then
+    log_error "Bitte Version explizit angeben."
+    log_info "Test: vX.Y.Z-beta.N mit ungeradem Z; Stable: vX.Y.Z"
+    exit 1
 fi
+VERSION="$1"
 
 # Validieren
 [[ "$VERSION" != v* ]] && VERSION="v$VERSION"
-if ! echo "$VERSION" | grep -qE '^v[0-9]+\.[0-9]+\.[0-9]+$'; then
+if ! echo "$VERSION" | grep -qE '^v[0-9]+\.[0-9]+\.[0-9]+(-beta\.[0-9]+)?$'; then
     log_error "Ungültiges Versionsformat: $VERSION"
-    log_info "Erwartet: vX.Y.Z (z.B. v0.2.0)"
+    log_info "Erwartet: vX.Y.Z oder vX.Y.Z-beta.N (z.B. v0.2.1-beta.1)"
     exit 1
+fi
+
+# Testumgebungen verwenden ungerade Patchversionsnummern.
+if [[ "$VERSION" == *-beta.* ]]; then
+    PATCH=$(echo "$VERSION" | sed -E 's/^v[0-9]+\.[0-9]+\.([0-9]+)-beta\.[0-9]+$/\1/')
+    if (( PATCH % 2 == 0 )); then
+        log_error "Testversionen benötigen eine ungerade Patchversionsnummer: $VERSION"
+        exit 1
+    fi
 fi
 
 # Prüfen ob Tag schon existiert
