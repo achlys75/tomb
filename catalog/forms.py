@@ -1,7 +1,10 @@
 from django import forms
+from django.utils.translation import gettext as _
+from django.utils.translation import gettext_lazy as _lazy
 from .models import (Media, MediaItem, Genre, RPCDetail, BookDetail, FilmDetail,
                      SerieDetail, MusikDetail, BoardGameDetail, VideospielDetail,
                      MediaUsage, MediaLoan, UserSettings)
+from .genre_utils import get_genre_tree
 
 
 class MediaForm(forms.ModelForm):
@@ -34,9 +37,87 @@ class UserSettingsForm(forms.ModelForm):
 
 
 class GenreForm(forms.ModelForm):
+    NEW_ROOT = '__new_root__'
+
+    category = forms.ChoiceField(label=_lazy('Category'), required=True)
+
     class Meta:
         model = Genre
-        fields = ['name', 'parent']
+        fields = ['category', 'name', 'parent']
+
+    def __init__(self, *args, category=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.selected_category = None
+        self.is_new_root = False
+        self.category_label = ''
+        self._parent_ids = set()
+
+        entries = get_genre_tree()
+        roots = [entry for entry in entries if entry['depth'] == 0]
+        self.fields['category'].choices = (
+            [('', _('Please select a category'))]
+            + [(entry['id'], entry['name']) for entry in roots]
+            + [(self.NEW_ROOT, _('New root category'))]
+        )
+
+        if category is None:
+            if self.is_bound:
+                category = self.data.get(self.add_prefix('category'))
+            else:
+                category = self.initial.get('category', '')
+        if not category and self.instance.pk:
+            category = self._get_instance_category(entries)
+        category = str(category or '')
+        self.initial['category'] = category
+
+        if category == self.NEW_ROOT:
+            self.is_new_root = True
+            self.category_label = _('New root category')
+        else:
+            self.selected_category = next(
+                (entry for entry in roots if entry['id'] == category),
+                None,
+            )
+            if self.selected_category:
+                self.category_label = self.selected_category['name']
+
+        self._set_parent_choices()
+
+    def _get_instance_category(self, entries):
+        entries_by_id = {entry['genre'].pk: entry for entry in entries}
+        entry = entries_by_id.get(self.instance.pk)
+        while entry and entry['depth'] > 0:
+            entry = entries_by_id.get(entry['genre'].parent_id)
+        return entry['id'] if entry else ''
+
+    def _set_parent_choices(self):
+        parent_field = self.fields['parent']
+        parent_field.empty_label = _('Directly in this category')
+        options = []
+
+        def collect(entry):
+            for child in entry['children']:
+                options.append((child['genre'].pk, child['path']))
+                collect(child)
+
+        if self.selected_category:
+            collect(self.selected_category)
+
+        self._parent_ids = {pk for pk, _label in options}
+        if self.is_new_root:
+            # The parent is ignored for a new root, even if a client posts one.
+            parent_field.queryset = Genre.objects.all()
+        else:
+            parent_field.queryset = Genre.objects.filter(pk__in=self._parent_ids)
+        parent_field.choices = [('', parent_field.empty_label)] + options
+
+    def clean(self):
+        cleaned = super().clean()
+        if cleaned.get('category') == self.NEW_ROOT:
+            cleaned['parent'] = None
+        elif self.selected_category and not cleaned.get('parent'):
+            cleaned['parent'] = self.selected_category['genre']
+        return cleaned
 
 
 class MediaItemForm(forms.ModelForm):

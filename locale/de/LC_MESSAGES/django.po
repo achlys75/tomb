@@ -786,7 +786,7 @@ msgstr "Karte/Poster"
 msgid "Cards"
 msgstr "Karten"
 
-#: catalog/models.py
+#: catalog/models.py catalog/forms.py templates/catalog/genre_form.html
 msgid "Category"
 msgstr "Kategorie"
 
@@ -2293,3 +2293,23 @@ msgstr "Wenn du diese E-Mail nicht angefordert hast, ignoriere sie einfach."
 #: templates/registration/password_reset_email.html
 msgid "Kind regards"
 msgstr "Viele Grüße"
+
+#: catalog/forms.py
+msgid "Please select a category"
+msgstr "Bitte Kategorie auswählen"
+
+#: catalog/forms.py
+msgid "New root category"
+msgstr "Neue Hauptkategorie"
+
+#: catalog/forms.py
+msgid "Directly in this category"
+msgstr "Direkt in dieser Kategorie"
+
+#: templates/catalog/genre_form.html
+msgid "Continue"
+msgstr "Weiter"
+
+#: templates/catalog/genre_form.html
+msgid "Change category"
+msgstr "Kategorie ändern"

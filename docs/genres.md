@@ -11,6 +11,10 @@ python manage.py seed_genres
 
 The command is idempotent and supports up to three hierarchy levels.
 Additional custom genres can be created in the web UI under "Manage genres".
+First select a root category. Then either keep the parent set to
+"Directly in this category" or select an existing genre from that branch as
+the parent. "New root category" creates an independent root. Category and
+parent choices use the same translated, depth-first order as the genre overview.
 
 Based on the IMDb genre list (film/series), BISAC book categories (literature)
 and established music and gaming genres. Only established genre names are used,

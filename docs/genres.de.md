@@ -11,6 +11,11 @@ python manage.py seed_genres
 
 Das Command ist idempotent und unterstützt bis zu drei Hierarchieebenen.
 Zusätzliche eigene Genres lassen sich in der Weboberfläche unter "Genres verwalten" anlegen.
+Wähle zuerst eine Hauptkategorie. Danach bleibt der Parent entweder auf
+"Direkt in dieser Kategorie" gesetzt, oder du wählst ein vorhandenes Genre aus
+diesem Zweig als Parent. "Neue Hauptkategorie" legt eine eigenständige Wurzel an.
+Kategorie- und Parent-Auswahl verwenden dieselbe übersetzte hierarchische
+Sortierung wie die Genreübersicht.
 
 Grundlage: IMDb-Genreliste (Film/Serie), BISAC-Buchhandelskategorien (Literatur)
 und etablierte Musik-/Spielgenres. Es werden nur etablierte Genre-Bezeichnungen

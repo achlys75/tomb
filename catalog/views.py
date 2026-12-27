@@ -1,5 +1,4 @@
 import subprocess
-import unicodedata
 
 from django.conf import settings as django_settings
 from django.shortcuts import render, redirect, get_object_or_404
@@ -12,6 +11,7 @@ from .models import (Media, MediaType, MediaItem, Genre, RPCDetail, BookDetail,
 from .forms import (MediaForm, MediaItemForm, GenreForm, RPCDetailForm, BookDetailForm,
                     FilmDetailForm, SerieDetailForm, MusikDetailForm, BoardGameDetailForm,
                     VideospielDetailForm, MediaUsageForm, MediaLoanForm, UserSettingsForm)
+from .genre_utils import get_genre_tree as _get_genre_tree
 
 
 # Mapping: Medientyp -> (Context-Name, Formular-Klasse, Relation-Attribut)
@@ -39,49 +39,6 @@ GENRE_ROOT_MAP = {
     'brettspiel': ['Board game'],
     'videospiel': ['Video game'],
 }
-
-
-def _genre_sort_key(text):
-    """Locale-independent alphabetical key for translated genre names."""
-    normalized = unicodedata.normalize('NFKD', text.casefold())
-    return ''.join(char for char in normalized if not unicodedata.combining(char))
-
-
-def _get_genre_tree():
-    """Alle Genres hierarchisch alphabetisch: Hauptgenre, Subgenre, Subsubgenre.
-    Liefert eine flache Liste in Baumreihenfolge. Jedes Entry enthaelt zusätzlich
-    seine direkten Kinder fuer die ausklappbare Verwaltungsansicht."""
-    all_genres = list(Genre.objects.all())
-    children = {}
-    roots = []
-    for g in all_genres:
-        if g.parent_id:
-            children.setdefault(g.parent_id, []).append(g)
-        else:
-            roots.append(g)
-
-    entries = []
-
-    def walk(node, depth, root_name, parent_path):
-        display_name = node.display_name()
-        path = f"{parent_path} → {display_name}" if parent_path else display_name
-        entry = {
-            'genre': node,
-            'id': str(node.id),
-            'depth': depth,
-            'name': display_name,
-            'path': path,
-            'root': root_name,
-            'children': [],
-        }
-        entries.append(entry)
-        for child in sorted(children.get(node.id, []), key=lambda g: _genre_sort_key(g.display_name())):
-            entry['children'].append(walk(child, depth + 1, root_name, path))
-        return entry
-
-    for root in sorted(roots, key=lambda g: _genre_sort_key(g.display_name())):
-        walk(root, 0, root.name, '')
-    return entries
 
 
 def _get_genre_options():
@@ -337,7 +294,7 @@ def genre_list(request):
 
 @login_required
 def genre_create(request):
-    """Genre anlegen"""
+    """Genre nach Kategorieauswahl anlegen"""
     if request.method == 'POST':
         form = GenreForm(request.POST)
         if form.is_valid():
@@ -345,8 +302,12 @@ def genre_create(request):
             messages.success(request, _('Genre created.'))
             return redirect('catalog:genre_list')
     else:
-        form = GenreForm()
-    return render(request, 'catalog/genre_form.html', {'form': form})
+        form = GenreForm(category=request.GET.get('category'))
+    category_selected = form.selected_category is not None or form.is_new_root
+    return render(request, 'catalog/genre_form.html', {
+        'form': form,
+        'category_selected': category_selected,
+    })
 
 
 @login_required
