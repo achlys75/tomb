@@ -1,27 +1,28 @@
 {% extends 'base.html' %}
+{% load i18n %}
 
-{% block title %}Einstellungen - TOMB{% endblock %}
+{% block title %}{% trans "Settings" %} - TOMB{% endblock %}
 
 {% block content %}
 <div class="max-w-2xl mx-auto">
-    <h1 class="text-3xl font-bold mb-1">Einstellungen</h1>
-    <p class="text-gray-500 mb-4">TOMB-Version: <span class="font-mono">{{ app_version }}</span></p>
+    <h1 class="text-3xl font-bold mb-1">{% trans "Settings" %}</h1>
+    <p class="text-gray-500 mb-4">{% trans "TOMB version:" %} <span class="font-mono">{{ app_version }}</span></p>
 
     <div class="bg-white p-6 rounded-lg shadow mb-4">
-        <h2 class="text-xl font-bold mb-2">Verwaltung</h2>
+        <h2 class="text-xl font-bold mb-2">{% trans "Administration" %}</h2>
         <ul class="space-y-2">
-            <li><a href="{% url 'catalog:genre_list' %}" class="text-blue-600 hover:underline">Genres verwalten</a></li>
+            <li><a href="{% url 'catalog:genre_list' %}" class="text-blue-600 hover:underline">{% trans "Manage genres" %}</a></li>
         </ul>
     </div>
 
     <div class="bg-white p-6 rounded-lg shadow">
-        <h2 class="text-xl font-bold mb-2">Vorgaben für neue Medien</h2>
+        <h2 class="text-xl font-bold mb-2">{% trans "Defaults for new media" %}</h2>
         <form method="post">
             {% csrf_token %}
             {{ form.as_p }}
-            <button type="submit" class="bg-blue-600 text-white px-4 py-2 rounded hover:bg-blue-700 mt-2">Speichern</button>
+            <button type="submit" class="bg-blue-600 text-white px-4 py-2 rounded hover:bg-blue-700 mt-2">{% trans "Save" %}</button>
         </form>
-        <p class="text-gray-500 text-sm mt-2">Die Standardwährung wird bei neuen Medien vorausgewählt und lässt sich dort pro Medium ändern.</p>
+        <p class="text-gray-500 text-sm mt-2">{% trans "The default currency is preselected for new media and can be changed per medium." %}</p>
     </div>
 </div>
 {% endblock %}
