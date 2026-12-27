@@ -6,7 +6,6 @@ from django.core.exceptions import ValidationError
 from django.db import IntegrityError, connection, transaction
 from django.test import TestCase, TransactionTestCase
 from django.urls import reverse
-from django.utils import timezone
 
 from catalog.models import BookDetail, Genre, Media, MediaItem, MediaLoan, MediaType
 
@@ -189,12 +188,13 @@ class MediaTransactionTests(TransactionTestCase):
         }
 
     def test_media_create_rolls_back_all_writes_on_detail_error(self):
+        links_before = Media.genres.through.objects.count()
         with patch('catalog.models.BookDetail.save', side_effect=RuntimeError('test rollback')):
             with self.assertRaises(RuntimeError):
                 self.client.post(reverse('catalog:create'), self.payload('Rollback create'))
 
         self.assertFalse(Media.objects.filter(title='Rollback create').exists())
-        self.assertEqual(Media.genres.through.objects.count(), 0)
+        self.assertEqual(Media.genres.through.objects.count(), links_before)
 
     def test_media_edit_rolls_back_all_writes_on_detail_error(self):
         media = make_media(self.user, 'Before edit')
