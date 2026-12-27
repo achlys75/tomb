@@ -2351,6 +2351,10 @@ msgid "Value must be zero or greater."
 msgstr "Der Wert muss null oder größer sein."
 
 #: catalog/models.py
+msgid "A root genre with this name already exists."
+msgstr "Ein Hauptgenre mit diesem Namen existiert bereits."
+
+#: catalog/models.py
 msgid "The due date must not be before the loan date."
 msgstr "Das Rückgabedatum darf nicht vor dem Ausleihdatum liegen."
 

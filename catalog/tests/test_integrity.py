@@ -34,6 +34,11 @@ class IntegrityValidationTests(TestCase):
         cls.media = make_media(cls.user, 'First medium')
         cls.other_media = make_media(cls.user, 'Second medium')
 
+    def test_duplicate_root_genre_is_rejected_by_validation(self):
+        Genre.objects.create(name='Unique validation root')
+        with self.assertRaises(ValidationError):
+            Genre(name='Unique validation root').full_clean()
+
     def test_item_rejects_itself_as_parent(self):
         item = make_item(self.media, 'Item')
         item.parent_item = item

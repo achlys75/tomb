@@ -73,6 +73,20 @@ class Genre(models.Model):
             ),
         ]
 
+    def clean(self):
+        super().clean()
+        if self.parent_id is None and self.name:
+            duplicates = Genre.objects.filter(
+                parent__isnull=True,
+                name=self.name,
+            )
+            if self.pk is not None:
+                duplicates = duplicates.exclude(pk=self.pk)
+            if duplicates.exists():
+                raise ValidationError({
+                    'name': _('A root genre with this name already exists.'),
+                })
+
     def display_name(self):
         """Return the database translation, then the curated gettext fallback."""
         language = (get_language() or 'en').split('-')[0]
