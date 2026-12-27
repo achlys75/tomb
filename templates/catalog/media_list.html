@@ -32,4 +32,7 @@
 <div id="media-list">
     {% include 'catalog/_media_list.html' %}
 </div>
+<div class="mt-4">
+    <a href="{% url 'catalog:create' %}" class="bg-green-600 text-white px-4 py-2 rounded hover:bg-green-700">+ Neues Medium</a>
+</div>
 {% endblock %}
