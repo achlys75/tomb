@@ -1,4 +1,4 @@
-from django.db import migrations, models
+from django.db import migrations, models, transaction
 import django.db.models.deletion
 
 
@@ -36,30 +36,68 @@ TRANSLATION_OVERRIDES = {
 }
 
 
-def _find_path(Genre, path):
+def _find_one(Genre, GenreTranslation, Media, parent, name, exclude_pk=None):
+    """Find a sibling, merging exact duplicates deterministically."""
+    matches = Genre.objects.filter(parent=parent, name=name)
+    if exclude_pk is not None:
+        matches = matches.exclude(pk=exclude_pk)
+    matches = list(matches.order_by('pk'))
+    if not matches:
+        return None
+
+    target = matches[0]
+    for duplicate in matches[1:]:
+        _merge_genre(Genre, GenreTranslation, Media, duplicate, target)
+    return target
+
+
+def _find_path(Genre, GenreTranslation, Media, path):
     parent = None
     obj = None
     for name in path:
-        obj = Genre.objects.filter(parent=parent, name=name).first()
+        obj = _find_one(Genre, GenreTranslation, Media, parent, name)
         if obj is None:
             return None
         parent = obj
     return obj
 
 
-def _get_or_create_path(Genre, path):
+def _get_or_create_path(Genre, GenreTranslation, Media, path):
     parent = None
     obj = None
     for name in path:
-        obj = Genre.objects.filter(parent=parent, name=name).first()
+        obj = _find_one(Genre, GenreTranslation, Media, parent, name)
         if obj is None:
             obj = Genre.objects.create(parent=parent, name=name)
         parent = obj
     return obj
 
 
-def _merge_genre(Genre, GenreTranslation, Media, source, target):
-    """Merge source into target without losing links, translations or children."""
+def _merge_genre(Genre, GenreTranslation, Media, source, target, seen=None):
+    """Merge source into target without losing links or creating cycles."""
+    if source.pk == target.pk:
+        return
+    if seen is None:
+        seen = set()
+    pair = (source.pk, target.pk)
+    if pair in seen:
+        raise RuntimeError(f'Cycle while merging genres {source.pk} and {target.pk}')
+    seen.add(pair)
+
+    ancestor_id = target.parent_id
+    ancestors = {target.pk}
+    while ancestor_id is not None:
+        if ancestor_id == source.pk:
+            raise RuntimeError(
+                f'Cannot merge genre {source.pk} into its descendant {target.pk}'
+            )
+        if ancestor_id in ancestors:
+            raise RuntimeError(f'Cycle in genre hierarchy at ID {ancestor_id}')
+        ancestors.add(ancestor_id)
+        ancestor_id = Genre.objects.filter(pk=ancestor_id).values_list(
+            'parent_id', flat=True,
+        ).first()
+
     through = Media.genres.through
     for link in through.objects.filter(genre_id=source.pk):
         through.objects.get_or_create(
@@ -76,30 +114,40 @@ def _merge_genre(Genre, GenreTranslation, Media, source, target):
         if target_translation is None:
             translation.genre = target
             translation.save(update_fields=['genre'])
+        elif target_translation.name != translation.name:
+            raise RuntimeError(
+                f'Conflicting translations for genre {target.pk} and '
+                f'language {translation.language!r}'
+            )
+        else:
+            # The same translation already exists on the target.
+            translation.delete()
 
-    for child in list(Genre.objects.filter(parent=source)):
-        target_child = Genre.objects.filter(
-            parent=target,
-            name=child.name,
-        ).exclude(pk=child.pk).first()
+    for child in list(Genre.objects.filter(parent=source).order_by('pk')):
+        target_child = _find_one(
+            Genre, GenreTranslation, Media, target, child.name,
+            exclude_pk=child.pk,
+        )
         if target_child is None:
             child.parent = target
             child.save(update_fields=['parent'])
         else:
-            _merge_genre(Genre, GenreTranslation, Media, child, target_child)
+            _merge_genre(
+                Genre, GenreTranslation, Media, child, target_child, seen,
+            )
 
     source.delete()
 
 
 def _rename_genre(Genre, GenreTranslation, Media, path, new_name):
-    obj = _find_path(Genre, path)
+    obj = _find_path(Genre, GenreTranslation, Media, path)
     if obj is None or obj.name == new_name:
         return
 
-    duplicate = Genre.objects.filter(
-        parent=obj.parent,
-        name=new_name,
-    ).exclude(pk=obj.pk).first()
+    duplicate = _find_one(
+        Genre, GenreTranslation, Media, obj.parent, new_name,
+        exclude_pk=obj.pk,
+    )
     if duplicate is not None:
         _merge_genre(Genre, GenreTranslation, Media, obj, duplicate)
     else:
@@ -108,28 +156,31 @@ def _rename_genre(Genre, GenreTranslation, Media, path, new_name):
 
 
 def forwards(apps, schema_editor):
-    Genre = apps.get_model('catalog', 'Genre')
-    GenreTranslation = apps.get_model('catalog', 'GenreTranslation')
-    Media = apps.get_model('catalog', 'Media')
+    with transaction.atomic(using=schema_editor.connection.alias):
+        Genre = apps.get_model('catalog', 'Genre')
+        GenreTranslation = apps.get_model('catalog', 'GenreTranslation')
+        Media = apps.get_model('catalog', 'Media')
 
-    for path, new_name in sorted(
-        RENAMES.items(),
-        key=lambda item: len(item[0]),
-        reverse=True,
-    ):
-        _rename_genre(Genre, GenreTranslation, Media, path, new_name)
+        for path, new_name in sorted(
+            RENAMES.items(),
+            key=lambda item: len(item[0]),
+            reverse=True,
+        ):
+            _rename_genre(Genre, GenreTranslation, Media, path, new_name)
 
-    for path in PREHISTORIC_PARENTS:
-        _get_or_create_path(Genre, path + ('Prehistoric',))
-
-    for path, german_name in TRANSLATION_OVERRIDES.items():
-        obj = _find_path(Genre, path)
-        if obj is not None:
-            GenreTranslation.objects.update_or_create(
-                genre=obj,
-                language='de',
-                defaults={'name': german_name},
+        for path in PREHISTORIC_PARENTS:
+            _get_or_create_path(
+                Genre, GenreTranslation, Media, path + ('Prehistoric',),
             )
+
+        for path, german_name in TRANSLATION_OVERRIDES.items():
+            obj = _find_path(Genre, GenreTranslation, Media, path)
+            if obj is not None:
+                GenreTranslation.objects.update_or_create(
+                    genre=obj,
+                    language='de',
+                    defaults={'name': german_name},
+                )
 
 
 class Migration(migrations.Migration):

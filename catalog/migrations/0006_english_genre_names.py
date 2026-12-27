@@ -1,4 +1,4 @@
-from django.db import migrations
+from django.db import migrations, transaction
 
 
 # Curated genre names are stored in English. Paths make the rename hierarchy-aware:
@@ -228,46 +228,106 @@ REVERSE_NAMES = {('Fiction',): 'Belletristik',
  ('Video game', 'Horror', 'Psychological Horror'): 'Psychologischer Horror'}
 
 
+def _find_one(Genre, Media, parent, name, exclude_pk=None):
+    """Find a sibling, merging exact duplicates deterministically."""
+    matches = Genre.objects.filter(parent=parent, name=name)
+    if exclude_pk is not None:
+        matches = matches.exclude(pk=exclude_pk)
+    matches = list(matches.order_by('pk'))
+    if not matches:
+        return None
+
+    target = matches[0]
+    for duplicate in matches[1:]:
+        _merge_genre(Genre, Media, duplicate, target)
+    return target
+
+
+def _merge_genre(Genre, Media, source, target, seen=None):
+    """Merge without dropping media links, children or creating cycles."""
+    if source.pk == target.pk:
+        return
+    if seen is None:
+        seen = set()
+    pair = (source.pk, target.pk)
+    if pair in seen:
+        raise RuntimeError(f'Cycle while merging genres {source.pk} and {target.pk}')
+    seen.add(pair)
+
+    # A target below the source would turn the merge into a cycle.
+    ancestor_id = target.parent_id
+    ancestors = {target.pk}
+    while ancestor_id is not None:
+        if ancestor_id == source.pk:
+            raise RuntimeError(
+                f'Cannot merge genre {source.pk} into its descendant {target.pk}'
+            )
+        if ancestor_id in ancestors:
+            raise RuntimeError(f'Cycle in genre hierarchy at ID {ancestor_id}')
+        ancestors.add(ancestor_id)
+        ancestor_id = Genre.objects.filter(pk=ancestor_id).values_list(
+            'parent_id', flat=True,
+        ).first()
+
+    through = Media.genres.through
+    for link in through.objects.filter(genre_id=source.pk):
+        through.objects.get_or_create(
+            media_id=link.media_id,
+            genre_id=target.pk,
+        )
+    through.objects.filter(genre_id=source.pk).delete()
+
+    for child in list(Genre.objects.filter(parent=source).order_by('pk')):
+        target_child = _find_one(
+            Genre, Media, target, child.name, exclude_pk=child.pk,
+        )
+        if target_child is None:
+            child.parent = target
+            child.save(update_fields=['parent'])
+        else:
+            _merge_genre(Genre, Media, child, target_child, seen)
+
+    source.delete()
+
+
 def _rename_genres(apps, name_map):
     Genre = apps.get_model('catalog', 'Genre')
     Media = apps.get_model('catalog', 'Media')
-    through = Media.genres.through
 
     # Deepest paths first, so all lookups still use the old parent names.
     for path, new_name in sorted(name_map.items(), key=lambda item: len(item[0]), reverse=True):
         parent = None
         found = True
         for parent_name in path[:-1]:
-            parent = Genre.objects.filter(parent=parent, name=parent_name).first()
+            parent = _find_one(Genre, Media, parent, parent_name)
             if parent is None:
                 found = False
                 break
         if not found:
             continue
 
-        obj = Genre.objects.filter(parent=parent, name=path[-1]).first()
+        obj = _find_one(Genre, Media, parent, path[-1])
         if obj is None or obj.name == new_name:
             continue
 
-        duplicate = Genre.objects.filter(parent=parent, name=new_name).exclude(pk=obj.pk).first()
+        duplicate = _find_one(
+            Genre, Media, parent, new_name, exclude_pk=obj.pk,
+        )
         if duplicate is not None:
-            # Preserve media assignments and descendants if both name variants exist.
-            for link in through.objects.filter(genre_id=obj.pk):
-                through.objects.get_or_create(media_id=link.media_id, genre_id=duplicate.pk)
-            through.objects.filter(genre_id=obj.pk).delete()
-            Genre.objects.filter(parent=obj).update(parent=duplicate)
-            obj.delete()
+            _merge_genre(Genre, Media, obj, duplicate)
         else:
             obj.name = new_name
             obj.save(update_fields=['name'])
 
 
 def forwards(apps, schema_editor):
-    _rename_genres(apps, FORWARD_NAMES)
+    with transaction.atomic(using=schema_editor.connection.alias):
+        _rename_genres(apps, FORWARD_NAMES)
 
 
 def backwards(apps, schema_editor):
-    _rename_genres(apps, REVERSE_NAMES)
+    with transaction.atomic(using=schema_editor.connection.alias):
+        _rename_genres(apps, REVERSE_NAMES)
 
 
 class Migration(migrations.Migration):
