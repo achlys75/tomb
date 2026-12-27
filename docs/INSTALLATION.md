@@ -1,82 +1,89 @@
 # Installation
 
-## Voraussetzungen
+English version. German: [INSTALLATION.de.md](INSTALLATION.de.md)
+
+## Requirements
 
 - Python 3.11+
 - PostgreSQL 12+
 - Git
 
-## Schnellstart
+## Quick start
 
-### 1. Repository klonen
+### 1. Clone the repository
 
 ```bash
 git clone https://github.com/achlys75/tomb.git
 cd tomb
 ```
 
-### 2. Virtuelle Umgebung erstellen
+### 2. Create a virtual environment
 
 ```bash
 python3 -m venv venv
 source venv/bin/activate
 ```
 
-### 3. Dependencies installieren
+### 3. Install dependencies
 
 ```bash
 pip install -r requirements.txt
 ```
 
-### 4. Konfiguration
+### 4. Configuration
 
 ```bash
 cp .env.example .env
 ```
 
-Editiere `.env` und setze:
-- `DJANGO_SECRET_KEY` (generiere mit `python -c "from django.core.management.utils import get_random_secret_key; print(get_random_secret_key())"`)
-- `DB_NAME`, `DB_USER`, `DB_PASSWORD` für deine PostgreSQL-Datenbank
-- `DJANGO_ALLOWED_HOSTS` (deine Domain oder localhost)
-- `CSRF_TRUSTED_ORIGINS` (https://deinedomain.com falls hinter Proxy)
+Edit `.env` and set:
+- `DJANGO_SECRET_KEY` (generate with `python -c "from django.core.management.utils import get_random_secret_key; print(get_random_secret_key())"`)
+- `DB_NAME`, `DB_USER`, `DB_PASSWORD` for your PostgreSQL database
+- `DJANGO_ALLOWED_HOSTS` (your domain or localhost)
+- `CSRF_TRUSTED_ORIGINS` (`https://yourdomain.com` if behind a proxy)
 
-### 5. Datenbank einrichten
+### 5. Set up the database
 
 ```bash
-# PostgreSQL Datenbank erstellen
+# Create the PostgreSQL database
 createdb tomb
 
-# Migrationen ausführen
+# Run migrations
 python manage.py migrate
 
-# Superuser erstellen
+# Create a superuser
 python manage.py createsuperuser
+
+# Import the genre seed list
+python manage.py seed_genres
 ```
 
-### 6. Static Files sammeln
+### 6. Collect static files
 
 ```bash
 python manage.py collectstatic
 ```
 
-### 7. Entwicklungsserver starten
+### 7. Start the development server
 
 ```bash
 python manage.py runserver
 ```
 
-Öffne http://localhost:8000 im Browser.
+Open http://localhost:8000 in your browser.
 
-## Produktion (Gunicorn)
+## Production (Gunicorn)
 
 ```bash
 gunicorn tomb.wsgi:application --bind 0.0.0.0:8001 --daemon
 ```
 
-## Modelle
+For Uberspace see [INSTALLATION_UBERSPACE.md](INSTALLATION_UBERSPACE.md).
 
-- **Media**: Universelles Medium (RPG, Buch, Film, Musik, etc.)
-- **RPCDetail**: Spezifische Details für Rollenspiele
-- **BookDetail**: Spezifische Details für Bücher
-- **MediaUsage**: Nutzungs-Tracking
-- **MediaLoan**: Verleih-Verwaltung
+## Models
+
+- **Media**: universal medium (RPG, book, film, music, etc.)
+- **RPCDetail**: roleplaying game specifics
+- **BookDetail**: book specifics
+- **MediaUsage**: usage tracking
+- **MediaLoan**: loan management
