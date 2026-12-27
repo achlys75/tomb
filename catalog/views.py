@@ -148,6 +148,7 @@ def media_list(request):
         'media_items': media_items,
         'media_types': MediaType.choices,
         'genres': Genre.objects.all(),
+        'genre_options': _get_genre_options(),
         'current_type': media_type,
         'current_genre': genre,
         'current_search': search,
