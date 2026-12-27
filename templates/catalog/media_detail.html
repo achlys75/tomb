@@ -11,10 +11,10 @@
                 {% if media.original_title %}
                     <p class="text-gray-600">Original: {{ media.original_title }}</p>
                 {% endif %}
-                <div class="flex gap-2 mt-2">
+                <div class="flex gap-2 mt-2 flex-wrap">
                     <span class="inline-block bg-blue-100 text-blue-800 px-3 py-1 rounded-full text-sm">{{ media.get_media_type_display }}</span>
                     {% for genre in media.genres.all %}
-                        <span class="inline-block bg-purple-100 text-purple-800 px-3 py-1 rounded-full text-sm">{{ genre.name }}</span>
+                        <span class="inline-block bg-purple-100 text-purple-800 px-3 py-1 rounded-full text-sm">{{ genre }}</span>
                     {% endfor %}
                 </div>
             </div>
@@ -23,21 +23,39 @@
                 <a href="{% url 'catalog:delete' media.pk %}" class="bg-red-600 text-white px-4 py-2 rounded hover:bg-red-700">Löschen</a>
             </div>
         </div>
-        
+
         {% if media.description %}
         <div class="mb-4">
             <h2 class="text-xl font-bold mb-2">Beschreibung</h2>
             <p class="text-gray-700">{{ media.description }}</p>
         </div>
         {% endif %}
-        
+
         {% if media.franchise %}
         <div class="mb-4">
             <h2 class="text-xl font-bold mb-2">Franchise/Universum</h2>
             <p class="text-gray-700">{{ media.franchise }}</p>
         </div>
         {% endif %}
-        
+
+        <!-- Allgemeine Angaben: nur gefuellte Felder anzeigen -->
+        <div class="mb-4">
+            <h2 class="text-xl font-bold mb-2">Angaben</h2>
+            <div class="text-gray-700 space-y-1">
+                {% if media.purchase_date %}<p><strong>Akquisitionsdatum:</strong> {{ media.purchase_date }}</p>{% endif %}
+                {% if media.purchase_price %}<p><strong>Preis:</strong> {{ media.purchase_price }} {{ media.currency }}</p>{% endif %}
+                {% if media.location %}<p><strong>Standort:</strong> {{ media.location }}</p>{% endif %}
+                {% if media.condition %}<p><strong>Zustand:</strong> {{ media.get_condition_display }}</p>{% endif %}
+                {% if media.condition_notes %}<p><strong>Mängel / Anmerkungen:</strong> {{ media.condition_notes }}</p>{% endif %}
+                {% if media.drm %}<p><strong>DRM:</strong> {{ media.get_drm_display }}</p>{% endif %}
+                <p><strong>Ausgabe:</strong>
+                    {% if media.is_physical %}physisch{% endif %}
+                    {% if media.is_physical and media.is_digital %} / {% endif %}
+                    {% if media.is_digital %}digital{% endif %}
+                </p>
+            </div>
+        </div>
+
         {% if media.rpg_detail %}
         <div class="mb-4 p-4 bg-purple-50 rounded">
             <h2 class="text-xl font-bold mb-2">Rollenspiel-Details</h2>
@@ -46,18 +64,73 @@
             {% if media.rpg_detail.category %}<p><strong>Kategorie:</strong> {{ media.rpg_detail.category }}</p>{% endif %}
         </div>
         {% endif %}
-        
+
         {% if media.book_detail %}
         <div class="mb-4 p-4 bg-green-50 rounded">
             <h2 class="text-xl font-bold mb-2">Buch-Details</h2>
             <p><strong>Autor:</strong> {{ media.book_detail.author }}</p>
             {% if media.book_detail.isbn %}<p><strong>ISBN:</strong> {{ media.book_detail.isbn }}</p>{% endif %}
             {% if media.book_detail.pages %}<p><strong>Seiten:</strong> {{ media.book_detail.pages }}</p>{% endif %}
+            {% if media.book_detail.publisher %}<p><strong>Verlag:</strong> {{ media.book_detail.publisher }}</p>{% endif %}
+            {% if media.book_detail.publication_year %}<p><strong>Veröffentlichungsjahr:</strong> {{ media.book_detail.publication_year }}</p>{% endif %}
             {% if media.book_detail.read_date %}<p><strong>Gelesen am:</strong> {{ media.book_detail.read_date }}</p>{% endif %}
             {% if media.book_detail.rating %}<p><strong>Bewertung:</strong> {{ media.book_detail.rating }}/10</p>{% endif %}
         </div>
         {% endif %}
-        
+
+        {% if media.film_detail %}
+        <div class="mb-4 p-4 bg-blue-50 rounded">
+            <h2 class="text-xl font-bold mb-2">Film-Details</h2>
+            {% if media.film_detail.director %}<p><strong>Regie:</strong> {{ media.film_detail.director }}</p>{% endif %}
+            {% if media.film_detail.duration_minutes %}<p><strong>Laufzeit:</strong> {{ media.film_detail.duration_minutes }} Minuten</p>{% endif %}
+            {% if media.film_detail.fsk %}<p><strong>FSK:</strong> {{ media.film_detail.fsk }}</p>{% endif %}
+            {% if media.film_detail.studio %}<p><strong>Studio:</strong> {{ media.film_detail.studio }}</p>{% endif %}
+            {% if media.film_detail.release_year %}<p><strong>Erscheinungsjahr:</strong> {{ media.film_detail.release_year }}</p>{% endif %}
+        </div>
+        {% endif %}
+
+        {% if media.serie_detail %}
+        <div class="mb-4 p-4 bg-indigo-50 rounded">
+            <h2 class="text-xl font-bold mb-2">Serien-Details</h2>
+            {% if media.serie_detail.creator %}<p><strong>Ersteller:</strong> {{ media.serie_detail.creator }}</p>{% endif %}
+            {% if media.serie_detail.network %}<p><strong>Sender/Streamer:</strong> {{ media.serie_detail.network }}</p>{% endif %}
+            {% if media.serie_detail.seasons %}<p><strong>Staffeln:</strong> {{ media.serie_detail.seasons }}</p>{% endif %}
+            {% if media.serie_detail.episodes %}<p><strong>Episoden:</strong> {{ media.serie_detail.episodes }}</p>{% endif %}
+            {% if media.serie_detail.release_year %}<p><strong>Startjahr:</strong> {{ media.serie_detail.release_year }}</p>{% endif %}
+            {% if media.serie_detail.end_year %}<p><strong>Endjahr:</strong> {{ media.serie_detail.end_year }}</p>{% endif %}
+        </div>
+        {% endif %}
+
+        {% if media.musik_detail %}
+        <div class="mb-4 p-4 bg-yellow-50 rounded">
+            <h2 class="text-xl font-bold mb-2">Musik-Details</h2>
+            <p><strong>Künstler/Band:</strong> {{ media.musik_detail.artist }}</p>
+            {% if media.musik_detail.label %}<p><strong>Label:</strong> {{ media.musik_detail.label }}</p>{% endif %}
+            {% if media.musik_detail.release_year %}<p><strong>Erscheinungsjahr:</strong> {{ media.musik_detail.release_year }}</p>{% endif %}
+        </div>
+        {% endif %}
+
+        {% if media.boardgame_detail %}
+        <div class="mb-4 p-4 bg-red-50 rounded">
+            <h2 class="text-xl font-bold mb-2">Brettspiel-Details</h2>
+            {% if media.boardgame_detail.min_players %}<p><strong>Min. Spieler:</strong> {{ media.boardgame_detail.min_players }}</p>{% endif %}
+            {% if media.boardgame_detail.max_players %}<p><strong>Max. Spieler:</strong> {{ media.boardgame_detail.max_players }}</p>{% endif %}
+            {% if media.boardgame_detail.playtime_minutes %}<p><strong>Spieldauer:</strong> {{ media.boardgame_detail.playtime_minutes }} Minuten</p>{% endif %}
+            {% if media.boardgame_detail.min_age %}<p><strong>Mindestalter:</strong> {{ media.boardgame_detail.min_age }}</p>{% endif %}
+            {% if media.boardgame_detail.designers %}<p><strong>Autoren:</strong> {{ media.boardgame_detail.designers }}</p>{% endif %}
+        </div>
+        {% endif %}
+
+        {% if media.videospiel_detail %}
+        <div class="mb-4 p-4 bg-gray-200 rounded">
+            <h2 class="text-xl font-bold mb-2">Videospiel-Details</h2>
+            {% if media.videospiel_detail.platform %}<p><strong>Plattform:</strong> {{ media.videospiel_detail.platform }}</p>{% endif %}
+            {% if media.videospiel_detail.developer %}<p><strong>Entwickler:</strong> {{ media.videospiel_detail.developer }}</p>{% endif %}
+            {% if media.videospiel_detail.publisher %}<p><strong>Publisher:</strong> {{ media.videospiel_detail.publisher }}</p>{% endif %}
+            {% if media.videospiel_detail.release_year %}<p><strong>Erscheinungsjahr:</strong> {{ media.videospiel_detail.release_year }}</p>{% endif %}
+        </div>
+        {% endif %}
+
         <!-- Items Section -->
         <div class="mb-4">
             <div class="flex justify-between items-center mb-2">
@@ -72,8 +145,10 @@
                             <div>
                                 <span class="font-bold">{{ item.title }}</span>
                                 <span class="text-sm text-gray-500 ml-2">({{ item.get_item_type_display }})</span>
+                                {% if item.description %}<p class="text-sm text-gray-600">{{ item.description }}</p>{% endif %}
                                 {% if item.location %}<p class="text-sm text-gray-600">Standort: {{ item.location }}</p>{% endif %}
-                                {% if item.condition %}<p class="text-sm text-gray-600">Zustand: {{ item.condition }}</p>{% endif %}
+                                {% if item.condition %}<p class="text-sm text-gray-600">Zustand: {{ item.get_condition_display }}</p>{% endif %}
+                                {% if item.condition_notes %}<p class="text-sm text-gray-600">Mängel: {{ item.condition_notes }}</p>{% endif %}
                             </div>
                             <div class="flex gap-1">
                                 <a href="{% url 'catalog:item_edit' media.pk item.pk %}" class="text-blue-600 hover:underline text-sm">Bearbeiten</a>
@@ -97,8 +172,7 @@
                 <p class="text-gray-500">Keine Items vorhanden.</p>
             {% endif %}
         </div>
-        
-        
+
         <!-- External References Section -->
         <div class="mb-4">
             <div class="flex justify-between items-center mb-2">
@@ -134,8 +208,8 @@
                 <p class="text-gray-500">Keine externen Referenzen vorhanden.</p>
             {% endif %}
         </div>
-        
-                <!-- Usage History -->
+
+        <!-- Usage History -->
         <div class="mb-4">
             <h2 class="text-xl font-bold mb-2">Nutzungshistorie</h2>
             {% if media.usage.all %}
@@ -154,7 +228,7 @@
                 <p class="text-gray-500 text-sm">Keine Nutzungen erfasst.</p>
             {% endif %}
         </div>
-        
+
         <!-- Loans -->
         <div class="mb-4">
             <h2 class="text-xl font-bold mb-2">Verleihe</h2>
@@ -165,6 +239,7 @@
                         <span class="font-bold">{{ loan.borrower_name }}</span>
                         <span class="ml-2 px-2 py-0.5 rounded text-xs {% if loan.status == 'out' %}bg-orange-200 text-orange-800{% elif loan.status == 'overdue' %}bg-red-200 text-red-800{% else %}bg-green-200 text-green-800{% endif %}">{{ loan.get_status_display }}</span>
                         <p class="text-gray-600">Verliehen: {{ loan.loan_date }}{% if loan.due_date %} bis {{ loan.due_date }}{% endif %}{% if loan.return_date %} | Zurück: {{ loan.return_date }}{% endif %}</p>
+                        {% if loan.borrower_contact %}<p class="text-gray-600">Kontakt: {{ loan.borrower_contact }}</p>{% endif %}
                         {% if loan.notes %}<p class="text-gray-600">{{ loan.notes }}</p>{% endif %}
                         {% if loan.status == 'out' %}
                         <form method="post" action="{% url 'catalog:loan_return' media.pk loan.pk %}" class="mt-2">
@@ -179,8 +254,8 @@
                 <p class="text-gray-500 text-sm">Keine Verleihe.</p>
             {% endif %}
         </div>
-        
-        <div class="flex gap-2 mt-6">
+
+        <div class="flex gap-2 mt-6 flex-wrap">
             <a href="{% url 'catalog:create' %}" class="bg-green-600 text-white px-4 py-2 rounded hover:bg-green-700">+ Neues Medium</a>
             <a href="{% url 'catalog:usage_add' media.pk %}" class="bg-purple-600 text-white px-4 py-2 rounded hover:bg-purple-700">Nutzung hinzufügen</a>
             <a href="{% url 'catalog:loan_add' media.pk %}" class="bg-orange-600 text-white px-4 py-2 rounded hover:bg-orange-700">Verleihen</a>
