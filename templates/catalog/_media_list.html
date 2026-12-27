@@ -1,3 +1,4 @@
+{% load i18n %}
 {% if media_items %}
     <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
         {% for media in media_items %}
@@ -8,15 +9,15 @@
                 <p class="text-sm text-gray-500 mb-2">Franchise: {{ media.franchise }}</p>
             {% endif %}
             <div class="flex gap-2 mt-4">
-                <a href="{% url 'catalog:detail' media.pk %}" class="bg-blue-600 text-white px-3 py-1 rounded text-sm hover:bg-blue-700">Details</a>
-                <a href="{% url 'catalog:edit' media.pk %}" class="bg-gray-600 text-white px-3 py-1 rounded text-sm hover:bg-gray-700">Bearbeiten</a>
+                <a href="{% url 'catalog:detail' media.pk %}" class="bg-blue-600 text-white px-3 py-1 rounded text-sm hover:bg-blue-700">{% trans "Details" %}</a>
+                <a href="{% url 'catalog:edit' media.pk %}" class="bg-gray-600 text-white px-3 py-1 rounded text-sm hover:bg-gray-700">{% trans "Edit" %}</a>
             </div>
         </div>
         {% endfor %}
     </div>
 {% else %}
     <div class="bg-white p-8 rounded-lg shadow text-center">
-        <p class="text-gray-500 text-lg">Keine Medien gefunden.</p>
-        <a href="{% url 'catalog:create' %}" class="inline-block mt-4 bg-green-600 text-white px-4 py-2 rounded hover:bg-green-700">Erstes Medium anlegen</a>
+        <p class="text-gray-500 text-lg">{% trans "No media found." %}</p>
+        <a href="{% url 'catalog:create' %}" class="inline-block mt-4 bg-green-600 text-white px-4 py-2 rounded hover:bg-green-700">{% trans "Create the first medium" %}</a>
     </div>
 {% endif %}
