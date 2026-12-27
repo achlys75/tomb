@@ -91,7 +91,7 @@ class Migration(migrations.Migration):
                 ),
                 migrations.AlterModelOptions(
                     name='media',
-                    options={'verbose_name_plural': 'Media'},
+                    options={'ordering': ['-created_at'], 'verbose_name': 'Medium', 'verbose_name_plural': 'Media'},
                 ),
                 migrations.AlterField(
                     model_name='mediaitem',
@@ -300,7 +300,7 @@ class Migration(migrations.Migration):
                 ),
                 migrations.AlterModelOptions(
                     name='mediausage',
-                    options={'verbose_name': 'Usage', 'verbose_name_plural': 'Usage entries'},
+                    options={'ordering': ['-usage_date'], 'verbose_name': 'Usage', 'verbose_name_plural': 'Usage entries'},
                 ),
                 migrations.AlterField(
                     model_name='medialoan',
@@ -339,7 +339,7 @@ class Migration(migrations.Migration):
                 ),
                 migrations.AlterModelOptions(
                     name='medialoan',
-                    options={'verbose_name': 'Loan', 'verbose_name_plural': 'Loans'},
+                    options={'ordering': ['-loan_date'], 'verbose_name': 'Loan', 'verbose_name_plural': 'Loans'},
                 ),
                 migrations.AlterField(
                     model_name='externalreference',
