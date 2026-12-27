@@ -293,3 +293,267 @@ msgstr "Diese Aktion kann nicht rückgängig gemacht werden."
 #: templates/catalog/media_confirm_delete.html templates/catalog/genre_confirm_delete.html templates/catalog/item_confirm_delete.html templates/catalog/external_ref_confirm_delete.html
 msgid "Yes, delete"
 msgstr "Ja, löschen"
+
+#: templates/catalog/media_detail.html
+msgid "Original title:"
+msgstr "Original:"
+
+#: templates/catalog/media_detail.html
+msgid "Description"
+msgstr "Beschreibung"
+
+#: templates/catalog/media_detail.html
+msgid "Franchise/Universe"
+msgstr "Franchise/Universum"
+
+#: templates/catalog/media_detail.html
+msgid "General information"
+msgstr "Angaben"
+
+#: templates/catalog/media_detail.html
+msgid "Purchase date:"
+msgstr "Akquisitionsdatum:"
+
+#: templates/catalog/media_detail.html
+msgid "Price:"
+msgstr "Preis:"
+
+#: templates/catalog/media_detail.html
+msgid "Location:"
+msgstr "Standort:"
+
+#: templates/catalog/media_detail.html
+msgid "Condition:"
+msgstr "Zustand:"
+
+#: templates/catalog/media_detail.html
+msgid "Defects / notes:"
+msgstr "Mängel / Anmerkungen:"
+
+#: templates/catalog/media_detail.html
+msgid "DRM:"
+msgstr "DRM:"
+
+#: templates/catalog/media_detail.html
+msgid "Format:"
+msgstr "Ausgabe:"
+
+#: templates/catalog/media_detail.html
+msgid "physical"
+msgstr "physisch"
+
+#: templates/catalog/media_detail.html
+msgid "digital"
+msgstr "digital"
+
+#: templates/catalog/media_detail.html
+msgid "System:"
+msgstr "System:"
+
+#: templates/catalog/media_detail.html
+msgid "Edition:"
+msgstr "Edition:"
+
+#: templates/catalog/media_detail.html
+msgid "Category:"
+msgstr "Kategorie:"
+
+#: templates/catalog/media_detail.html
+msgid "Author:"
+msgstr "Autor:"
+
+#: templates/catalog/media_detail.html
+msgid "Pages:"
+msgstr "Seiten:"
+
+#: templates/catalog/media_detail.html
+msgid "Book publisher:"
+msgstr "Verlag:"
+
+#: templates/catalog/media_detail.html
+msgid "Publication year:"
+msgstr "Veröffentlichungsjahr:"
+
+#: templates/catalog/media_detail.html
+msgid "Read on:"
+msgstr "Gelesen am:"
+
+#: templates/catalog/media_detail.html
+msgid "Rating:"
+msgstr "Bewertung:"
+
+#: templates/catalog/media_detail.html
+msgid "Director:"
+msgstr "Regie:"
+
+#: templates/catalog/media_detail.html
+msgid "Runtime:"
+msgstr "Laufzeit:"
+
+#: templates/catalog/media_detail.html
+msgid "minutes"
+msgstr "Minuten"
+
+#: templates/catalog/media_detail.html
+msgid "Studio:"
+msgstr "Studio:"
+
+#: templates/catalog/media_detail.html
+msgid "Release year:"
+msgstr "Erscheinungsjahr:"
+
+#: templates/catalog/media_detail.html
+msgid "Creator:"
+msgstr "Ersteller:"
+
+#: templates/catalog/media_detail.html
+msgid "Network/streamer:"
+msgstr "Sender/Streamer:"
+
+#: templates/catalog/media_detail.html
+msgid "Seasons:"
+msgstr "Staffeln:"
+
+#: templates/catalog/media_detail.html
+msgid "Episodes:"
+msgstr "Episoden:"
+
+#: templates/catalog/media_detail.html
+msgid "Start year:"
+msgstr "Startjahr:"
+
+#: templates/catalog/media_detail.html
+msgid "End year:"
+msgstr "Endjahr:"
+
+#: templates/catalog/media_detail.html
+msgid "Artist/band:"
+msgstr "Künstler/Band:"
+
+#: templates/catalog/media_detail.html
+msgid "Label:"
+msgstr "Label:"
+
+#: templates/catalog/media_detail.html
+msgid "Min. players:"
+msgstr "Min. Spieler:"
+
+#: templates/catalog/media_detail.html
+msgid "Max. players:"
+msgstr "Max. Spieler:"
+
+#: templates/catalog/media_detail.html
+msgid "Playing time:"
+msgstr "Spieldauer:"
+
+#: templates/catalog/media_detail.html
+msgid "Minimum age:"
+msgstr "Mindestalter:"
+
+#: templates/catalog/media_detail.html
+msgid "Designers:"
+msgstr "Autoren:"
+
+#: templates/catalog/media_detail.html
+msgid "Platform:"
+msgstr "Plattform:"
+
+#: templates/catalog/media_detail.html
+msgid "Developer:"
+msgstr "Entwickler:"
+
+#: templates/catalog/media_detail.html
+msgid "Publisher:"
+msgstr "Publisher:"
+
+#: templates/catalog/media_detail.html
+msgid "Items"
+msgstr "Items"
+
+#: templates/catalog/media_detail.html
+msgid "+ Item"
+msgstr "+ Item"
+
+#: templates/catalog/media_detail.html
+msgid "Defects:"
+msgstr "Mängel:"
+
+#: templates/catalog/media_detail.html
+msgid "Contains:"
+msgstr "Enthält:"
+
+#: templates/catalog/media_detail.html
+msgid "No items yet."
+msgstr "Keine Items vorhanden."
+
+#: templates/catalog/media_detail.html
+msgid "External references"
+msgstr "Externe Referenzen"
+
+#: templates/catalog/media_detail.html
+msgid "+ Reference"
+msgstr "+ Referenz"
+
+#: templates/catalog/media_detail.html
+msgid "Last synced:"
+msgstr "Zuletzt synchronisiert:"
+
+#: templates/catalog/media_detail.html
+msgid "Open link"
+msgstr "Link öffnen"
+
+#: templates/catalog/media_detail.html
+msgid "Sync now"
+msgstr "Jetzt synchronisieren"
+
+#: templates/catalog/media_detail.html
+msgid "No external references yet."
+msgstr "Keine externen Referenzen vorhanden."
+
+#: templates/catalog/media_detail.html
+msgid "Usage history"
+msgstr "Nutzungshistorie"
+
+#: templates/catalog/media_detail.html
+msgid "Participants:"
+msgstr "Teilnehmer:"
+
+#: templates/catalog/media_detail.html
+msgid "No usage recorded."
+msgstr "Keine Nutzungen erfasst."
+
+#: templates/catalog/media_detail.html
+msgid "Loans"
+msgstr "Verleihe"
+
+#: templates/catalog/media_detail.html
+msgid "Loaned:"
+msgstr "Verliehen:"
+
+#: templates/catalog/media_detail.html
+msgid "until"
+msgstr "bis"
+
+#: templates/catalog/media_detail.html
+msgid "Returned:"
+msgstr "Zurück:"
+
+#: templates/catalog/media_detail.html
+msgid "Contact:"
+msgstr "Kontakt:"
+
+#: templates/catalog/media_detail.html
+msgid "Record return"
+msgstr "Rückgabe erfassen"
+
+#: templates/catalog/media_detail.html
+msgid "No loans."
+msgstr "Keine Verleihe."
+
+#: templates/catalog/media_detail.html
+msgid "Lend"
+msgstr "Verleihen"
+
+#: templates/catalog/media_detail.html
+msgid "Back to list"
+msgstr "Zurück zur Liste"

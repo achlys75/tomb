@@ -1,4 +1,5 @@
 {% extends 'base.html' %}
+{% load i18n %}
 
 {% block title %}{{ media.title }} - TOMB{% endblock %}
 
@@ -9,7 +10,7 @@
             <div>
                 <h1 class="text-3xl font-bold">{{ media.title }}</h1>
                 {% if media.original_title %}
-                    <p class="text-gray-600">Original: {{ media.original_title }}</p>
+                    <p class="text-gray-600">{% trans "Original title:" %} {{ media.original_title }}</p>
                 {% endif %}
                 <div class="flex gap-2 mt-2 flex-wrap">
                     <span class="inline-block bg-blue-100 text-blue-800 px-3 py-1 rounded-full text-sm">{{ media.get_media_type_display }}</span>
@@ -19,123 +20,123 @@
                 </div>
             </div>
             <div class="flex gap-2">
-                <a href="{% url 'catalog:edit' media.pk %}" class="bg-gray-600 text-white px-4 py-2 rounded hover:bg-gray-700">Bearbeiten</a>
-                <a href="{% url 'catalog:delete' media.pk %}" class="bg-red-600 text-white px-4 py-2 rounded hover:bg-red-700">Löschen</a>
+                <a href="{% url 'catalog:edit' media.pk %}" class="bg-gray-600 text-white px-4 py-2 rounded hover:bg-gray-700">{% trans "Edit" %}</a>
+                <a href="{% url 'catalog:delete' media.pk %}" class="bg-red-600 text-white px-4 py-2 rounded hover:bg-red-700">{% trans "Delete" %}</a>
             </div>
         </div>
 
         {% if media.description %}
         <div class="mb-4">
-            <h2 class="text-xl font-bold mb-2">Beschreibung</h2>
+            <h2 class="text-xl font-bold mb-2">{% trans "Description" %}</h2>
             <p class="text-gray-700">{{ media.description }}</p>
         </div>
         {% endif %}
 
         {% if media.franchise %}
         <div class="mb-4">
-            <h2 class="text-xl font-bold mb-2">Franchise/Universum</h2>
+            <h2 class="text-xl font-bold mb-2">{% trans "Franchise/Universe" %}</h2>
             <p class="text-gray-700">{{ media.franchise }}</p>
         </div>
         {% endif %}
 
-        <!-- Allgemeine Angaben: nur gefuellte Felder anzeigen -->
+        <!-- General information: only show filled fields -->
         <div class="mb-4">
-            <h2 class="text-xl font-bold mb-2">Angaben</h2>
+            <h2 class="text-xl font-bold mb-2">{% trans "General information" %}</h2>
             <div class="text-gray-700 space-y-1">
-                {% if media.purchase_date %}<p><strong>Akquisitionsdatum:</strong> {{ media.purchase_date }}</p>{% endif %}
-                {% if media.purchase_price %}<p><strong>Preis:</strong> {{ media.purchase_price }} {{ media.currency }}</p>{% endif %}
-                {% if media.location %}<p><strong>Standort:</strong> {{ media.location }}</p>{% endif %}
-                {% if media.condition %}<p><strong>Zustand:</strong> {{ media.get_condition_display }}</p>{% endif %}
-                {% if media.condition_notes %}<p><strong>Mängel / Anmerkungen:</strong> {{ media.condition_notes }}</p>{% endif %}
-                {% if media.drm %}<p><strong>DRM:</strong> {{ media.get_drm_display }}</p>{% endif %}
-                <p><strong>Ausgabe:</strong>
-                    {% if media.is_physical %}physisch{% endif %}
+                {% if media.purchase_date %}<p><strong>{% trans "Purchase date:" %}</strong> {{ media.purchase_date }}</p>{% endif %}
+                {% if media.purchase_price %}<p><strong>{% trans "Price:" %}</strong> {{ media.purchase_price }} {{ media.currency }}</p>{% endif %}
+                {% if media.location %}<p><strong>{% trans "Location:" %}</strong> {{ media.location }}</p>{% endif %}
+                {% if media.condition %}<p><strong>{% trans "Condition:" %}</strong> {{ media.get_condition_display }}</p>{% endif %}
+                {% if media.condition_notes %}<p><strong>{% trans "Defects / notes:" %}</strong> {{ media.condition_notes }}</p>{% endif %}
+                {% if media.drm %}<p><strong>{% trans "DRM:" %}</strong> {{ media.get_drm_display }}</p>{% endif %}
+                <p><strong>{% trans "Format:" %}</strong>
+                    {% if media.is_physical %}{% trans "physical" %}{% endif %}
                     {% if media.is_physical and media.is_digital %} / {% endif %}
-                    {% if media.is_digital %}digital{% endif %}
+                    {% if media.is_digital %}{% trans "digital" %}{% endif %}
                 </p>
             </div>
         </div>
 
         {% if media.rpg_detail %}
         <div class="mb-4 p-4 bg-purple-50 rounded">
-            <h2 class="text-xl font-bold mb-2">Rollenspiel-Details</h2>
-            <p><strong>System:</strong> {{ media.rpg_detail.system }}</p>
-            {% if media.rpg_detail.edition %}<p><strong>Edition:</strong> {{ media.rpg_detail.edition }}</p>{% endif %}
-            {% if media.rpg_detail.category %}<p><strong>Kategorie:</strong> {{ media.rpg_detail.category }}</p>{% endif %}
+            <h2 class="text-xl font-bold mb-2">{% trans "Roleplaying game details" %}</h2>
+            <p><strong>{% trans "System:" %}</strong> {{ media.rpg_detail.system }}</p>
+            {% if media.rpg_detail.edition %}<p><strong>{% trans "Edition:" %}</strong> {{ media.rpg_detail.edition }}</p>{% endif %}
+            {% if media.rpg_detail.category %}<p><strong>{% trans "Category:" %}</strong> {{ media.rpg_detail.category }}</p>{% endif %}
         </div>
         {% endif %}
 
         {% if media.book_detail %}
         <div class="mb-4 p-4 bg-green-50 rounded">
-            <h2 class="text-xl font-bold mb-2">Buch-Details</h2>
-            <p><strong>Autor:</strong> {{ media.book_detail.author }}</p>
+            <h2 class="text-xl font-bold mb-2">{% trans "Book details" %}</h2>
+            <p><strong>{% trans "Author:" %}</strong> {{ media.book_detail.author }}</p>
             {% if media.book_detail.isbn %}<p><strong>ISBN:</strong> {{ media.book_detail.isbn }}</p>{% endif %}
-            {% if media.book_detail.pages %}<p><strong>Seiten:</strong> {{ media.book_detail.pages }}</p>{% endif %}
-            {% if media.book_detail.publisher %}<p><strong>Verlag:</strong> {{ media.book_detail.publisher }}</p>{% endif %}
-            {% if media.book_detail.publication_year %}<p><strong>Veröffentlichungsjahr:</strong> {{ media.book_detail.publication_year }}</p>{% endif %}
-            {% if media.book_detail.read_date %}<p><strong>Gelesen am:</strong> {{ media.book_detail.read_date }}</p>{% endif %}
-            {% if media.book_detail.rating %}<p><strong>Bewertung:</strong> {{ media.book_detail.rating }}/10</p>{% endif %}
+            {% if media.book_detail.pages %}<p><strong>{% trans "Pages:" %}</strong> {{ media.book_detail.pages }}</p>{% endif %}
+            {% if media.book_detail.publisher %}<p><strong>{% trans "Book publisher:" %}</strong> {{ media.book_detail.publisher }}</p>{% endif %}
+            {% if media.book_detail.publication_year %}<p><strong>{% trans "Publication year:" %}</strong> {{ media.book_detail.publication_year }}</p>{% endif %}
+            {% if media.book_detail.read_date %}<p><strong>{% trans "Read on:" %}</strong> {{ media.book_detail.read_date }}</p>{% endif %}
+            {% if media.book_detail.rating %}<p><strong>{% trans "Rating:" %}</strong> {{ media.book_detail.rating }}/10</p>{% endif %}
         </div>
         {% endif %}
 
         {% if media.film_detail %}
         <div class="mb-4 p-4 bg-blue-50 rounded">
-            <h2 class="text-xl font-bold mb-2">Film-Details</h2>
-            {% if media.film_detail.director %}<p><strong>Regie:</strong> {{ media.film_detail.director }}</p>{% endif %}
-            {% if media.film_detail.duration_minutes %}<p><strong>Laufzeit:</strong> {{ media.film_detail.duration_minutes }} Minuten</p>{% endif %}
+            <h2 class="text-xl font-bold mb-2">{% trans "Film details" %}</h2>
+            {% if media.film_detail.director %}<p><strong>{% trans "Director:" %}</strong> {{ media.film_detail.director }}</p>{% endif %}
+            {% if media.film_detail.duration_minutes %}<p><strong>{% trans "Runtime:" %}</strong> {{ media.film_detail.duration_minutes }} {% trans "minutes" %}</p>{% endif %}
             {% if media.film_detail.fsk %}<p><strong>FSK:</strong> {{ media.film_detail.fsk }}</p>{% endif %}
-            {% if media.film_detail.studio %}<p><strong>Studio:</strong> {{ media.film_detail.studio }}</p>{% endif %}
-            {% if media.film_detail.release_year %}<p><strong>Erscheinungsjahr:</strong> {{ media.film_detail.release_year }}</p>{% endif %}
+            {% if media.film_detail.studio %}<p><strong>{% trans "Studio:" %}</strong> {{ media.film_detail.studio }}</p>{% endif %}
+            {% if media.film_detail.release_year %}<p><strong>{% trans "Release year:" %}</strong> {{ media.film_detail.release_year }}</p>{% endif %}
         </div>
         {% endif %}
 
         {% if media.serie_detail %}
         <div class="mb-4 p-4 bg-indigo-50 rounded">
-            <h2 class="text-xl font-bold mb-2">Serien-Details</h2>
-            {% if media.serie_detail.creator %}<p><strong>Ersteller:</strong> {{ media.serie_detail.creator }}</p>{% endif %}
-            {% if media.serie_detail.network %}<p><strong>Sender/Streamer:</strong> {{ media.serie_detail.network }}</p>{% endif %}
-            {% if media.serie_detail.seasons %}<p><strong>Staffeln:</strong> {{ media.serie_detail.seasons }}</p>{% endif %}
-            {% if media.serie_detail.episodes %}<p><strong>Episoden:</strong> {{ media.serie_detail.episodes }}</p>{% endif %}
-            {% if media.serie_detail.release_year %}<p><strong>Startjahr:</strong> {{ media.serie_detail.release_year }}</p>{% endif %}
-            {% if media.serie_detail.end_year %}<p><strong>Endjahr:</strong> {{ media.serie_detail.end_year }}</p>{% endif %}
+            <h2 class="text-xl font-bold mb-2">{% trans "Series details" %}</h2>
+            {% if media.serie_detail.creator %}<p><strong>{% trans "Creator:" %}</strong> {{ media.serie_detail.creator }}</p>{% endif %}
+            {% if media.serie_detail.network %}<p><strong>{% trans "Network/streamer:" %}</strong> {{ media.serie_detail.network }}</p>{% endif %}
+            {% if media.serie_detail.seasons %}<p><strong>{% trans "Seasons:" %}</strong> {{ media.serie_detail.seasons }}</p>{% endif %}
+            {% if media.serie_detail.episodes %}<p><strong>{% trans "Episodes:" %}</strong> {{ media.serie_detail.episodes }}</p>{% endif %}
+            {% if media.serie_detail.release_year %}<p><strong>{% trans "Start year:" %}</strong> {{ media.serie_detail.release_year }}</p>{% endif %}
+            {% if media.serie_detail.end_year %}<p><strong>{% trans "End year:" %}</strong> {{ media.serie_detail.end_year }}</p>{% endif %}
         </div>
         {% endif %}
 
         {% if media.musik_detail %}
         <div class="mb-4 p-4 bg-yellow-50 rounded">
-            <h2 class="text-xl font-bold mb-2">Musik-Details</h2>
-            <p><strong>Künstler/Band:</strong> {{ media.musik_detail.artist }}</p>
-            {% if media.musik_detail.label %}<p><strong>Label:</strong> {{ media.musik_detail.label }}</p>{% endif %}
-            {% if media.musik_detail.release_year %}<p><strong>Erscheinungsjahr:</strong> {{ media.musik_detail.release_year }}</p>{% endif %}
+            <h2 class="text-xl font-bold mb-2">{% trans "Music details" %}</h2>
+            <p><strong>{% trans "Artist/band:" %}</strong> {{ media.musik_detail.artist }}</p>
+            {% if media.musik_detail.label %}<p><strong>{% trans "Label:" %}</strong> {{ media.musik_detail.label }}</p>{% endif %}
+            {% if media.musik_detail.release_year %}<p><strong>{% trans "Release year:" %}</strong> {{ media.musik_detail.release_year }}</p>{% endif %}
         </div>
         {% endif %}
 
         {% if media.boardgame_detail %}
         <div class="mb-4 p-4 bg-red-50 rounded">
-            <h2 class="text-xl font-bold mb-2">Brettspiel-Details</h2>
-            {% if media.boardgame_detail.min_players %}<p><strong>Min. Spieler:</strong> {{ media.boardgame_detail.min_players }}</p>{% endif %}
-            {% if media.boardgame_detail.max_players %}<p><strong>Max. Spieler:</strong> {{ media.boardgame_detail.max_players }}</p>{% endif %}
-            {% if media.boardgame_detail.playtime_minutes %}<p><strong>Spieldauer:</strong> {{ media.boardgame_detail.playtime_minutes }} Minuten</p>{% endif %}
-            {% if media.boardgame_detail.min_age %}<p><strong>Mindestalter:</strong> {{ media.boardgame_detail.min_age }}</p>{% endif %}
-            {% if media.boardgame_detail.designers %}<p><strong>Autoren:</strong> {{ media.boardgame_detail.designers }}</p>{% endif %}
+            <h2 class="text-xl font-bold mb-2">{% trans "Board game details" %}</h2>
+            {% if media.boardgame_detail.min_players %}<p><strong>{% trans "Min. players:" %}</strong> {{ media.boardgame_detail.min_players }}</p>{% endif %}
+            {% if media.boardgame_detail.max_players %}<p><strong>{% trans "Max. players:" %}</strong> {{ media.boardgame_detail.max_players }}</p>{% endif %}
+            {% if media.boardgame_detail.playtime_minutes %}<p><strong>{% trans "Playing time:" %}</strong> {{ media.boardgame_detail.playtime_minutes }} {% trans "minutes" %}</p>{% endif %}
+            {% if media.boardgame_detail.min_age %}<p><strong>{% trans "Minimum age:" %}</strong> {{ media.boardgame_detail.min_age }}</p>{% endif %}
+            {% if media.boardgame_detail.designers %}<p><strong>{% trans "Designers:" %}</strong> {{ media.boardgame_detail.designers }}</p>{% endif %}
         </div>
         {% endif %}
 
         {% if media.videospiel_detail %}
         <div class="mb-4 p-4 bg-gray-200 rounded">
-            <h2 class="text-xl font-bold mb-2">Videospiel-Details</h2>
-            {% if media.videospiel_detail.platform %}<p><strong>Plattform:</strong> {{ media.videospiel_detail.platform }}</p>{% endif %}
-            {% if media.videospiel_detail.developer %}<p><strong>Entwickler:</strong> {{ media.videospiel_detail.developer }}</p>{% endif %}
-            {% if media.videospiel_detail.publisher %}<p><strong>Publisher:</strong> {{ media.videospiel_detail.publisher }}</p>{% endif %}
-            {% if media.videospiel_detail.release_year %}<p><strong>Erscheinungsjahr:</strong> {{ media.videospiel_detail.release_year }}</p>{% endif %}
+            <h2 class="text-xl font-bold mb-2">{% trans "Video game details" %}</h2>
+            {% if media.videospiel_detail.platform %}<p><strong>{% trans "Platform:" %}</strong> {{ media.videospiel_detail.platform }}</p>{% endif %}
+            {% if media.videospiel_detail.developer %}<p><strong>{% trans "Developer:" %}</strong> {{ media.videospiel_detail.developer }}</p>{% endif %}
+            {% if media.videospiel_detail.publisher %}<p><strong>{% trans "Publisher:" %}</strong> {{ media.videospiel_detail.publisher }}</p>{% endif %}
+            {% if media.videospiel_detail.release_year %}<p><strong>{% trans "Release year:" %}</strong> {{ media.videospiel_detail.release_year }}</p>{% endif %}
         </div>
         {% endif %}
 
         <!-- Items Section -->
         <div class="mb-4">
             <div class="flex justify-between items-center mb-2">
-                <h2 class="text-xl font-bold">Items</h2>
-                <a href="{% url 'catalog:item_create' media.pk %}" class="bg-green-600 text-white px-3 py-1 rounded text-sm hover:bg-green-700">+ Item</a>
+                <h2 class="text-xl font-bold">{% trans "Items" %}</h2>
+                <a href="{% url 'catalog:item_create' media.pk %}" class="bg-green-600 text-white px-3 py-1 rounded text-sm hover:bg-green-700">{% trans "+ Item" %}</a>
             </div>
             {% if items %}
                 <div class="space-y-2">
@@ -146,18 +147,18 @@
                                 <span class="font-bold">{{ item.title }}</span>
                                 <span class="text-sm text-gray-500 ml-2">({{ item.get_item_type_display }})</span>
                                 {% if item.description %}<p class="text-sm text-gray-600">{{ item.description }}</p>{% endif %}
-                                {% if item.location %}<p class="text-sm text-gray-600">Standort: {{ item.location }}</p>{% endif %}
-                                {% if item.condition %}<p class="text-sm text-gray-600">Zustand: {{ item.get_condition_display }}</p>{% endif %}
-                                {% if item.condition_notes %}<p class="text-sm text-gray-600">Mängel: {{ item.condition_notes }}</p>{% endif %}
+                                {% if item.location %}<p class="text-sm text-gray-600">{% trans "Location:" %} {{ item.location }}</p>{% endif %}
+                                {% if item.condition %}<p class="text-sm text-gray-600">{% trans "Condition:" %} {{ item.get_condition_display }}</p>{% endif %}
+                                {% if item.condition_notes %}<p class="text-sm text-gray-600">{% trans "Defects:" %} {{ item.condition_notes }}</p>{% endif %}
                             </div>
                             <div class="flex gap-1">
-                                <a href="{% url 'catalog:item_edit' media.pk item.pk %}" class="text-blue-600 hover:underline text-sm">Bearbeiten</a>
-                                <a href="{% url 'catalog:item_delete' media.pk item.pk %}" class="text-red-600 hover:underline text-sm">Löschen</a>
+                                <a href="{% url 'catalog:item_edit' media.pk item.pk %}" class="text-blue-600 hover:underline text-sm">{% trans "Edit" %}</a>
+                                <a href="{% url 'catalog:item_delete' media.pk item.pk %}" class="text-red-600 hover:underline text-sm">{% trans "Delete" %}</a>
                             </div>
                         </div>
                         {% if item.contents.all %}
                         <div class="mt-2 pl-4 border-l-2 border-gray-200">
-                            <p class="text-sm font-bold text-gray-600 mb-1">Enthält:</p>
+                            <p class="text-sm font-bold text-gray-600 mb-1">{% trans "Contains:" %}</p>
                             {% for child in item.contents.all %}
                             <div class="text-sm py-1">
                                 {{ child.title }} <span class="text-gray-500">({{ child.get_item_type_display }})</span>
@@ -169,15 +170,15 @@
                     {% endfor %}
                 </div>
             {% else %}
-                <p class="text-gray-500">Keine Items vorhanden.</p>
+                <p class="text-gray-500">{% trans "No items yet." %}</p>
             {% endif %}
         </div>
 
         <!-- External References Section -->
         <div class="mb-4">
             <div class="flex justify-between items-center mb-2">
-                <h2 class="text-xl font-bold">Externe Referenzen</h2>
-                <a href="{% url 'catalog:external_ref_add' media.pk %}" class="bg-green-600 text-white px-3 py-1 rounded text-sm hover:bg-green-700">+ Referenz</a>
+                <h2 class="text-xl font-bold">{% trans "External references" %}</h2>
+                <a href="{% url 'catalog:external_ref_add' media.pk %}" class="bg-green-600 text-white px-3 py-1 rounded text-sm hover:bg-green-700">{% trans "+ Reference" %}</a>
             </div>
             {% if media.external_refs.all %}
                 <div class="space-y-2">
@@ -187,31 +188,31 @@
                             <span class="font-bold">{{ ref.get_source_display }}</span>
                             <span class="text-sm text-gray-500 ml-2">ID: {{ ref.external_id }}</span>
                             {% if ref.last_synced %}
-                                <p class="text-xs text-gray-400">Zuletzt synchronisiert: {{ ref.last_synced }}</p>
+                                <p class="text-xs text-gray-400">{% trans "Last synced:" %} {{ ref.last_synced }}</p>
                             {% endif %}
                             {% if ref.external_url %}
-                                <a href="{{ ref.external_url }}" target="_blank" class="text-blue-600 hover:underline text-sm">Link öffnen</a>
+                                <a href="{{ ref.external_url }}" target="_blank" class="text-blue-600 hover:underline text-sm">{% trans "Open link" %}</a>
                             {% endif %}
                         </div>
                         <form method="post" action="{% url 'catalog:external_ref_delete' media.pk ref.pk %}" class="inline">
                             {% csrf_token %}
-                            <button type="submit" class="text-red-600 hover:underline text-sm">Löschen</button>
+                            <button type="submit" class="text-red-600 hover:underline text-sm">{% trans "Delete" %}</button>
                         </form>
                     </div>
                     {% endfor %}
                 </div>
                 <form method="post" action="{% url 'catalog:media_sync' media.pk %}" class="mt-2">
                     {% csrf_token %}
-                    <button type="submit" class="bg-blue-600 text-white px-4 py-2 rounded hover:bg-blue-700">Jetzt synchronisieren</button>
+                    <button type="submit" class="bg-blue-600 text-white px-4 py-2 rounded hover:bg-blue-700">{% trans "Sync now" %}</button>
                 </form>
             {% else %}
-                <p class="text-gray-500">Keine externen Referenzen vorhanden.</p>
+                <p class="text-gray-500">{% trans "No external references yet." %}</p>
             {% endif %}
         </div>
 
         <!-- Usage History -->
         <div class="mb-4">
-            <h2 class="text-xl font-bold mb-2">Nutzungshistorie</h2>
+            <h2 class="text-xl font-bold mb-2">{% trans "Usage history" %}</h2>
             {% if media.usage.all %}
                 <div class="space-y-2">
                     {% for usage in media.usage.all %}
@@ -219,47 +220,47 @@
                         <span class="font-bold">{{ usage.get_usage_type_display }}</span>
                         <span class="text-gray-500 ml-2">{{ usage.usage_date }}</span>
                         {% if usage.session_info %}<p class="text-gray-600">{{ usage.session_info }}</p>{% endif %}
-                        {% if usage.participants %}<p class="text-gray-600">Teilnehmer: {{ usage.participants }}</p>{% endif %}
+                        {% if usage.participants %}<p class="text-gray-600">{% trans "Participants:" %} {{ usage.participants }}</p>{% endif %}
                         {% if usage.notes %}<p class="text-gray-600">{{ usage.notes }}</p>{% endif %}
                     </div>
                     {% endfor %}
                 </div>
             {% else %}
-                <p class="text-gray-500 text-sm">Keine Nutzungen erfasst.</p>
+                <p class="text-gray-500 text-sm">{% trans "No usage recorded." %}</p>
             {% endif %}
         </div>
 
         <!-- Loans -->
         <div class="mb-4">
-            <h2 class="text-xl font-bold mb-2">Verleihe</h2>
+            <h2 class="text-xl font-bold mb-2">{% trans "Loans" %}</h2>
             {% if media.loans.all %}
                 <div class="space-y-2">
                     {% for loan in media.loans.all %}
                     <div class="border rounded p-3 text-sm {% if loan.status == 'out' %}border-orange-300 bg-orange-50{% endif %}">
                         <span class="font-bold">{{ loan.borrower_name }}</span>
                         <span class="ml-2 px-2 py-0.5 rounded text-xs {% if loan.status == 'out' %}bg-orange-200 text-orange-800{% elif loan.status == 'overdue' %}bg-red-200 text-red-800{% else %}bg-green-200 text-green-800{% endif %}">{{ loan.get_status_display }}</span>
-                        <p class="text-gray-600">Verliehen: {{ loan.loan_date }}{% if loan.due_date %} bis {{ loan.due_date }}{% endif %}{% if loan.return_date %} | Zurück: {{ loan.return_date }}{% endif %}</p>
-                        {% if loan.borrower_contact %}<p class="text-gray-600">Kontakt: {{ loan.borrower_contact }}</p>{% endif %}
+                        <p class="text-gray-600">{% trans "Loaned:" %} {{ loan.loan_date }}{% if loan.due_date %} {% trans "until" %} {{ loan.due_date }}{% endif %}{% if loan.return_date %} | {% trans "Returned:" %} {{ loan.return_date }}{% endif %}</p>
+                        {% if loan.borrower_contact %}<p class="text-gray-600">{% trans "Contact:" %} {{ loan.borrower_contact }}</p>{% endif %}
                         {% if loan.notes %}<p class="text-gray-600">{{ loan.notes }}</p>{% endif %}
                         {% if loan.status == 'out' %}
                         <form method="post" action="{% url 'catalog:loan_return' media.pk loan.pk %}" class="mt-2">
                             {% csrf_token %}
-                            <button type="submit" class="bg-green-600 text-white px-3 py-1 rounded text-sm hover:bg-green-700">Rückgabe erfassen</button>
+                            <button type="submit" class="bg-green-600 text-white px-3 py-1 rounded text-sm hover:bg-green-700">{% trans "Record return" %}</button>
                         </form>
                         {% endif %}
                     </div>
                     {% endfor %}
                 </div>
             {% else %}
-                <p class="text-gray-500 text-sm">Keine Verleihe.</p>
+                <p class="text-gray-500 text-sm">{% trans "No loans." %}</p>
             {% endif %}
         </div>
 
         <div class="flex gap-2 mt-6 flex-wrap">
-            <a href="{% url 'catalog:create' %}" class="bg-green-600 text-white px-4 py-2 rounded hover:bg-green-700">+ Neues Medium</a>
-            <a href="{% url 'catalog:usage_add' media.pk %}" class="bg-purple-600 text-white px-4 py-2 rounded hover:bg-purple-700">Nutzung hinzufügen</a>
-            <a href="{% url 'catalog:loan_add' media.pk %}" class="bg-orange-600 text-white px-4 py-2 rounded hover:bg-orange-700">Verleihen</a>
-            <a href="{% url 'catalog:list' %}" class="bg-gray-600 text-white px-4 py-2 rounded hover:bg-gray-700">Zurück zur Liste</a>
+            <a href="{% url 'catalog:create' %}" class="bg-green-600 text-white px-4 py-2 rounded hover:bg-green-700">{% trans "+ New medium" %}</a>
+            <a href="{% url 'catalog:usage_add' media.pk %}" class="bg-purple-600 text-white px-4 py-2 rounded hover:bg-purple-700">{% trans "Add usage" %}</a>
+            <a href="{% url 'catalog:loan_add' media.pk %}" class="bg-orange-600 text-white px-4 py-2 rounded hover:bg-orange-700">{% trans "Lend" %}</a>
+            <a href="{% url 'catalog:list' %}" class="bg-gray-600 text-white px-4 py-2 rounded hover:bg-gray-700">{% trans "Back to list" %}</a>
         </div>
     </div>
 </div>
