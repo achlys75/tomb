@@ -165,3 +165,131 @@ msgstr "Videospiel-Details"
 #: templates/catalog/media_form.html
 msgid "Cancel"
 msgstr "Abbrechen"
+
+#: templates/catalog/genre_form.html
+msgid "New genre"
+msgstr "Neues Genre"
+
+#: templates/catalog/item_form.html
+msgid "Edit item"
+msgstr "Item bearbeiten"
+
+#: templates/catalog/item_form.html
+msgid "Add item"
+msgstr "Item hinzufügen"
+
+#: templates/catalog/usage_form.html
+msgid "Add usage"
+msgstr "Nutzung hinzufügen"
+
+#: templates/catalog/loan_form.html
+msgid "Add loan"
+msgstr "Verleih hinzufügen"
+
+#: templates/registration/login.html
+msgid "Username"
+msgstr "Benutzername"
+
+#: templates/registration/login.html
+msgid "Password"
+msgstr "Passwort"
+
+#: templates/catalog/external_search.html
+msgid "Search term..."
+msgstr "Suchbegriff..."
+
+#: templates/catalog/external_search.html
+msgid "Search"
+msgstr "Suchen"
+
+#: templates/catalog/external_search.html
+msgid "Unknown title"
+msgstr "Unbekannter Titel"
+
+#: templates/catalog/external_search.html
+msgid "Select medium..."
+msgstr "Medium wählen..."
+
+#: templates/catalog/external_search.html
+msgid "Link"
+msgstr "Verknüpfen"
+
+#: templates/catalog/external_search.html
+msgid "No results found."
+msgstr "Keine Ergebnisse gefunden."
+
+#: templates/catalog/external_ref_form.html
+msgid "External reference"
+msgstr "Externe Referenz"
+
+#: templates/catalog/external_ref_form.html
+msgid "Add external reference"
+msgstr "Externe Referenz hinzufügen"
+
+#: templates/catalog/external_ref_form.html
+msgid "Source"
+msgstr "Quelle"
+
+#: templates/catalog/external_ref_form.html
+msgid "External ID"
+msgstr "Externe ID"
+
+#: templates/catalog/external_ref_form.html
+msgid "External URL (optional)"
+msgstr "Externe URL (optional)"
+
+#: templates/catalog/genre_list.html
+msgid "+ New genre"
+msgstr "+ Neues Genre"
+
+#: templates/catalog/genre_list.html
+msgid "Delete"
+msgstr "Löschen"
+
+#: templates/catalog/genre_list.html
+msgid "No genres yet. Create some to be able to assign them to media."
+msgstr "Noch keine Genres angelegt. Lege welche an, um sie bei Medien auswählen zu können."
+
+#: templates/catalog/media_confirm_delete.html
+msgid "Delete medium"
+msgstr "Medium löschen"
+
+#: templates/catalog/genre_confirm_delete.html
+msgid "Delete genre"
+msgstr "Genre löschen"
+
+#: templates/catalog/item_confirm_delete.html
+msgid "Delete item"
+msgstr "Item löschen"
+
+#: templates/catalog/external_ref_confirm_delete.html
+msgid "Delete reference"
+msgstr "Referenz löschen"
+
+#: templates/catalog/media_confirm_delete.html
+msgid "Do you really want to delete this medium?"
+msgstr "Möchtest du wirklich dieses Medium löschen?"
+
+#: templates/catalog/genre_confirm_delete.html
+msgid "Do you really want to delete this genre?"
+msgstr "Möchtest du wirklich dieses Genre löschen?"
+
+#: templates/catalog/item_confirm_delete.html
+msgid "Do you really want to delete this item?"
+msgstr "Möchtest du wirklich dieses Item löschen?"
+
+#: templates/catalog/external_ref_confirm_delete.html
+msgid "Do you really want to delete this reference?"
+msgstr "Möchtest du wirklich diese Referenz löschen?"
+
+#: templates/catalog/genre_confirm_delete.html
+msgid "The assignment to media is removed, the media themselves are kept."
+msgstr "Die Zuordnung zu Medien wird entfernt, die Medien selbst bleiben erhalten."
+
+#: templates/catalog/media_confirm_delete.html templates/catalog/item_confirm_delete.html
+msgid "This action cannot be undone."
+msgstr "Diese Aktion kann nicht rückgängig gemacht werden."
+
+#: templates/catalog/media_confirm_delete.html templates/catalog/genre_confirm_delete.html templates/catalog/item_confirm_delete.html templates/catalog/external_ref_confirm_delete.html
+msgid "Yes, delete"
+msgstr "Ja, löschen"
