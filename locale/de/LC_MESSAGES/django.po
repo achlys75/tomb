@@ -101,3 +101,67 @@ msgstr "Keine Medien gefunden."
 #: templates/catalog/_media_list.html
 msgid "Create the first medium"
 msgstr "Erstes Medium anlegen"
+
+#: templates/catalog/media_form.html
+msgid "New medium"
+msgstr "Neues Medium"
+
+#: templates/catalog/media_form.html
+msgid "Edit medium"
+msgstr "Medium bearbeiten"
+
+#: templates/catalog/media_form.html
+msgid "Create new medium"
+msgstr "Neues Medium anlegen"
+
+#: templates/catalog/media_form.html
+msgid "Please correct the following errors:"
+msgstr "Bitte korrigiere die folgenden Fehler:"
+
+#: templates/catalog/media_form.html
+msgid "Genres"
+msgstr "Genres"
+
+#: templates/catalog/media_form.html
+msgid "Type to search, e.g. Steampunk. Shows genres matching the media type, with full path. Multiple selection is possible."
+msgstr "Tippen zum Suchen, z.B. Steampunk. Angezeigt werden Genres passend zum Medientyp, mit vollem Pfad. Mehrfachauswahl möglich."
+
+#: templates/catalog/media_form.html
+msgid "Search genres, e.g. Steampunk..."
+msgstr "Genre suchen, z.B. Steampunk..."
+
+#: templates/catalog/media_form.html
+msgid "Only for digital media."
+msgstr "Nur bei digitalen Medien."
+
+#: templates/catalog/media_form.html
+msgid "Roleplaying game details"
+msgstr "Rollenspiel-Details"
+
+#: templates/catalog/media_form.html
+msgid "Book details"
+msgstr "Buch-Details"
+
+#: templates/catalog/media_form.html
+msgid "Film details"
+msgstr "Film-Details"
+
+#: templates/catalog/media_form.html
+msgid "Series details"
+msgstr "Serien-Details"
+
+#: templates/catalog/media_form.html
+msgid "Music details"
+msgstr "Musik-Details"
+
+#: templates/catalog/media_form.html
+msgid "Board game details"
+msgstr "Brettspiel-Details"
+
+#: templates/catalog/media_form.html
+msgid "Video game details"
+msgstr "Videospiel-Details"
+
+#: templates/catalog/media_form.html
+msgid "Cancel"
+msgstr "Abbrechen"
