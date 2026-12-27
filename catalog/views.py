@@ -3,10 +3,10 @@ from django.contrib.auth.decorators import login_required
 from django.contrib import messages
 from .models import (Media, MediaType, MediaItem, Genre, RPCDetail, BookDetail,
                      FilmDetail, SerieDetail, MusikDetail, BoardGameDetail, VideospielDetail,
-                     MediaUsage, MediaLoan)
+                     MediaUsage, MediaLoan, UserSettings)
 from .forms import (MediaForm, MediaItemForm, GenreForm, RPCDetailForm, BookDetailForm,
                     FilmDetailForm, SerieDetailForm, MusikDetailForm, BoardGameDetailForm,
-                    VideospielDetailForm, MediaUsageForm, MediaLoanForm)
+                    VideospielDetailForm, MediaUsageForm, MediaLoanForm, UserSettingsForm)
 
 
 # Mapping: Medientyp -> (Context-Name, Formular-Klasse, Relation-Attribut)
@@ -102,6 +102,26 @@ def _form_context(user):
     }
 
 
+def _get_default_currency(user):
+    s = UserSettings.objects.filter(user=user).first()
+    return s.default_currency if s else 'EUR'
+
+
+@login_required
+def settings(request):
+    """Benutzereinstellungen: Standardwaehrung usw."""
+    user_settings, _ = UserSettings.objects.get_or_create(user=request.user)
+    if request.method == 'POST':
+        form = UserSettingsForm(request.POST, instance=user_settings)
+        if form.is_valid():
+            form.save()
+            messages.success(request, 'Einstellungen wurden gespeichert.')
+            return redirect('catalog:settings')
+    else:
+        form = UserSettingsForm(instance=user_settings)
+    return render(request, 'catalog/settings.html', {'form': form})
+
+
 @login_required
 def media_list(request):
     """Liste aller Medien"""
@@ -169,7 +189,7 @@ def media_create(request):
                 messages.success(request, 'Medium wurde angelegt.')
                 return redirect('catalog:detail', pk=media.pk)
     else:
-        form = MediaForm()
+        form = MediaForm(initial={'currency': _get_default_currency(request.user)})
         detail_forms = _get_detail_forms()
 
     context = {'form': form, 'media_types': MediaType.choices, **detail_forms}
