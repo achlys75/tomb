@@ -1,25 +1,24 @@
 {% extends 'base.html' %}
+{% load i18n %}
 
-{% block title %}Medien - TOMB{% endblock %}
+{% block title %}{% trans "Media" %} - TOMB{% endblock %}
 
 {% block extra_js %}
 <script src="https://cdn.jsdelivr.net/npm/tom-select@2.3.1/dist/js/tom-select.complete.min.js"></script>
 <script>
 document.addEventListener('DOMContentLoaded', function() {
+    var filterEl = document.getElementById('genre-filter');
     new TomSelect('#genre-filter', {
         plugins: ['clear_button'],
-        placeholder: 'Genre filtern, z.B. Steampunk...',
+        placeholder: filterEl.dataset.placeholder,
         allowEmptyOption: true,
         maxOptions: 500,
         selectOnTab: false,
         onType: function() {
-            // Ersten Treffer nicht vormarkieren, damit Enter nichts ungewollt uebernimmt.
-            // Auswahl erfolgt per Klick oder bewusster Pfeiltasten-Navigation.
             const self = this;
             setTimeout(function() { self.setActiveOption(null); }, 0);
         },
         onChange: function() {
-            // HTMX-Trigger zuverlaessig bediefen
             document.getElementById('genre-filter')
                 .dispatchEvent(new Event('change', { bubbles: true }));
         },
@@ -54,27 +53,27 @@ document.addEventListener('DOMContentLoaded', function() {
 
 {% block content %}
 <div class="mb-6">
-    <h1 class="text-3xl font-bold mb-4">Meine Medien</h1>
+    <h1 class="text-3xl font-bold mb-4">{% trans "My media" %}</h1>
     <div class="bg-white p-4 rounded-lg shadow mb-4">
-        <form method="get" 
-              hx-get="{% url 'catalog:list' %}" 
-              hx-target="#media-list" 
+        <form method="get"
+              hx-get="{% url 'catalog:list' %}"
+              hx-target="#media-list"
               hx-trigger="keyup changed delay:300ms from:input[name='search'], change from:select"
               class="flex flex-wrap gap-4">
-            <input type="text" name="search" placeholder="Suche..." value="{{ current_search }}" class="flex-1 min-w-48 px-3 py-2 border rounded">
+            <input type="text" name="search" placeholder="{% trans 'Search...' %}" value="{{ current_search }}" class="flex-1 min-w-48 px-3 py-2 border rounded">
             <select name="type" class="px-3 py-2 border rounded">
-                <option value="">Alle Typen</option>
+                <option value="">{% trans "All types" %}</option>
                 {% for value, label in media_types %}
                     <option value="{{ value }}" {% if current_type == value %}selected{% endif %}>{{ label }}</option>
                 {% endfor %}
             </select>
-            <select name="genre" id="genre-filter" class="px-3 py-2 border rounded">
+            <select name="genre" id="genre-filter" class="px-3 py-2 border rounded" data-placeholder="{% trans 'Filter genres, e.g. Steampunk...' %}">
                 {% for g in genre_options %}
                     <option value="{{ g.id }}" {% if current_genre == g.id %}selected{% endif %}>{{ g.path }}</option>
                 {% endfor %}
             </select>
-            <button type="submit" class="bg-blue-600 text-white px-4 py-2 rounded hover:bg-blue-700">Filtern</button>
-            <a href="{% url 'catalog:create' %}" class="bg-green-600 text-white px-4 py-2 rounded hover:bg-green-700">+ Neues Medium</a>
+            <button type="submit" class="bg-blue-600 text-white px-4 py-2 rounded hover:bg-blue-700">{% trans "Filter" %}</button>
+            <a href="{% url 'catalog:create' %}" class="bg-green-600 text-white px-4 py-2 rounded hover:bg-green-700">{% trans "+ New medium" %}</a>
         </form>
     </div>
 </div>
@@ -82,6 +81,6 @@ document.addEventListener('DOMContentLoaded', function() {
     {% include 'catalog/_media_list.html' %}
 </div>
 <div class="mt-4">
-    <a href="{% url 'catalog:create' %}" class="bg-green-600 text-white px-4 py-2 rounded hover:bg-green-700">+ Neues Medium</a>
+    <a href="{% url 'catalog:create' %}" class="bg-green-600 text-white px-4 py-2 rounded hover:bg-green-700">{% trans "+ New medium" %}</a>
 </div>
 {% endblock %}
