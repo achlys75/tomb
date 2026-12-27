@@ -27,7 +27,7 @@ Comprehensive open-source media database built with Django.
 
 ## Installation and Updates
 
-See [docs/installation.md](docs/installation.md) for setup, updates and releases.
+See [docs/INSTALLATION.md](docs/INSTALLATION.md) for a general setup and [docs/INSTALLATION_UBERSPACE.md](docs/INSTALLATION_UBERSPACE.md) for Uberspace, including updates and releases. German versions are available as INSTALLATION.de.md and INSTALLATION_UBERSPACE.de.md.
 Quick start: `scripts/install.sh` once, then `scripts/update.sh` for every update.
 
 ## Genre Catalog
