@@ -1,6 +1,6 @@
 # TOMB Roadmap to 1.0.0
 
-This roadmap is based on the reviewed [code at 49d45d1](https://github.com/achlys75/tomb/commit/49d45d17ac0773edc069cb52ae3eed22a9369a29). The target version is 1.0.0. Version numbers are planning targets, not existing tags or releases.
+The technical baseline for this roadmap is [code at 49d45d1](https://github.com/achlys75/tomb/commit/49d45d17ac0773edc069cb52ae3eed22a9369a29). The target version is 1.0.0. Version numbers are planning targets, not existing tags or releases.
 
 ## Versioning scheme
 
@@ -27,7 +27,7 @@ Django 6.1.4 is the current stable release. Django 6.2 LTS is still in developme
 
 ## 0.1.x: Stabilization patch releases
 
-Confirmed bugs will be delivered as 0.1.1, 0.1.2, and further patch releases. Their order within this patch series follows risk and potential data loss.
+Stabilization work will be delivered as 0.1.1, 0.1.2, and further patch releases. Their order within this patch series follows risk and potential data loss.
 
 - Add an empty option for “All genres” to the genre filter, visible login errors, and the correct template name for password reset ([media_list.html](https://github.com/achlys75/tomb/blob/49d45d17ac0773edc069cb52ae3eed22a9369a29/templates/catalog/media_list.html), [login.html](https://github.com/achlys75/tomb/blob/49d45d17ac0773edc069cb52ae3eed22a9369a29/templates/registration/login.html)).
 - Use `%Y-%m-%d` and `type="date"` for date fields, reject negative numbers, and enforce `due_date >= loan_date` ([forms.py](https://github.com/achlys75/tomb/blob/49d45d17ac0773edc069cb52ae3eed22a9369a29/catalog/forms.py)).
@@ -38,7 +38,7 @@ Confirmed bugs will be delivered as 0.1.1, 0.1.2, and further patch releases. Th
 - Save media and detail data transactionally. Add constraints for root genres, item cycles, and loan periods. Secure the duplicate merge in migration `0006` for new installations ([models.py](https://github.com/achlys75/tomb/blob/49d45d17ac0773edc069cb52ae3eed22a9369a29/catalog/models.py)).
 - Repair `venv` paths, stash behavior, `pg_dump`, the Gunicorn stop, and controlled dependency updates in installation and update scripts ([update.sh](https://github.com/achlys75/tomb/blob/49d45d17ac0773edc069cb52ae3eed22a9369a29/scripts/update.sh)).
 
-Acceptance: Update and backup restore succeed on a PostgreSQL test system. Invalid input causes neither data loss nor a 500 error.
+Acceptance: Update and backup restore succeed on a PostgreSQL test system. Invalid input causes neither data loss nor a server error.
 
 ## 0.2.0: Permissions, current Django, and quality assurance
 
@@ -138,11 +138,3 @@ Release blockers are critical security vulnerabilities, data loss, failed restor
 - 1.0.x contains bug and security fixes only.
 - 1.1.0 and later minor versions contain new features.
 - 2.0.0 is intended for breaking changes or a new fundamental product milestone.
-
-## Review assessment
-
-- All adopted findings were checked against the current code.
-- The RPGGeek token claim has not been verified live and is not treated as fact.
-- The previous requirements file does not establish which Django version is installed on the server.
-- A universal 500 error for every invalid media ID is not proven. The confirmed risk is the unchecked POST ID in the external linking workflow.
-- Findings already fixed in newer commits are not listed as open again.

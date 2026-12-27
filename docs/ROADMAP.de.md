@@ -1,6 +1,6 @@
 # TOMB-Roadmap bis 1.0.0
 
-Grundlage ist der geprüfte [Code-Stand 49d45d1](https://github.com/achlys75/tomb/commit/49d45d17ac0773edc069cb52ae3eed22a9369a29). Zielversion ist 1.0.0. Die Versionsnummern sind Planungswerte, keine bereits erstellten Tags oder Releases.
+Technische Grundlage ist der [Code-Stand 49d45d1](https://github.com/achlys75/tomb/commit/49d45d17ac0773edc069cb52ae3eed22a9369a29). Zielversion ist 1.0.0. Die Versionsnummern sind Planungswerte, keine bereits erstellten Tags oder Releases.
 
 ## Versionslogik
 
@@ -27,7 +27,7 @@ Aktuell ist Django 6.1.4 die stabile Version. Django 6.2 LTS befindet sich noch 
 
 ## 0.1.x: Patchversionen für Stabilisierung
 
-Die bestätigten Fehler werden als 0.1.1, 0.1.2 und weitere Patchversionen ausgeliefert. Die Reihenfolge innerhalb dieser Patchreihe folgt Risiko und Datenverlustgefahr.
+Die Stabilisierung wird als 0.1.1, 0.1.2 und weitere Patchversionen ausgeliefert. Die Reihenfolge innerhalb dieser Patchreihe folgt Risiko und Datenverlustgefahr.
 
 - Genre-Filter mit leerer Option für „Alle Genres“, sichtbare Login-Fehler und korrekter Template-Name für die Passwort-Zurücksetzung ([media_list.html](https://github.com/achlys75/tomb/blob/49d45d17ac0773edc069cb52ae3eed22a9369a29/templates/catalog/media_list.html), [login.html](https://github.com/achlys75/tomb/blob/49d45d17ac0773edc069cb52ae3eed22a9369a29/templates/registration/login.html)).
 - Datumsfelder mit `%Y-%m-%d` und `type="date"`, Validierung negativer Zahlen und Prüfung `due_date >= loan_date` ([forms.py](https://github.com/achlys75/tomb/blob/49d45d17ac0773edc069cb52ae3eed22a9369a29/catalog/forms.py)).
@@ -38,7 +38,7 @@ Die bestätigten Fehler werden als 0.1.1, 0.1.2 und weitere Patchversionen ausge
 - Medium und Detaildaten transaktional speichern. Constraints für Hauptgenres, Item-Zyklen und Verleihzeiträume ergänzen. Den Dubletten-Merge in Migration `0006` für Neuinstallationen absichern ([models.py](https://github.com/achlys75/tomb/blob/49d45d17ac0773edc069cb52ae3eed22a9369a29/catalog/models.py)).
 - `venv`-Pfade, Stash-Verhalten, `pg_dump`, Gunicorn-Stopp und kontrollierte Dependency-Updates in Installation und Update reparieren ([update.sh](https://github.com/achlys75/tomb/blob/49d45d17ac0773edc069cb52ae3eed22a9369a29/scripts/update.sh)).
 
-Abnahme: Update und Backup-Wiederherstellung laufen auf einem PostgreSQL-Testsystem erfolgreich. Ungültige Eingaben verursachen keinen Datenverlust und keinen 500er.
+Abnahme: Update und Backup-Wiederherstellung laufen auf einem PostgreSQL-Testsystem erfolgreich. Ungültige Eingaben verursachen keinen Datenverlust und keinen Serverfehler.
 
 ## 0.2.0: Rechte, aktuelle Django-Version und Qualitätssicherung
 
@@ -138,11 +138,3 @@ Release-Blocker sind kritische Sicherheitslücken, Datenverlust, fehlgeschlagene
 - 1.0.x enthält nur Fehler- und Sicherheitskorrekturen.
 - 1.1.0 und weitere Unterversionen enthalten neue Funktionen.
 - 2.0.0 ist für inkompatible Änderungen oder einen neuen grundlegenden Produktmeilenstein vorgesehen.
-
-## Einordnung der Review-Berichte
-
-- Die übernommenen Befunde wurden am aktuellen Code geprüft.
-- Die RPGGeek-Token-Behauptung ist nicht live verifiziert und wird nicht als Tatsache geführt.
-- Aus der bisherigen Anforderungsdatei folgt nicht, welche Django-Version auf dem Server installiert ist.
-- Ein pauschaler 500er bei jeder ungültigen Medien-ID ist nicht belegt. Bestätigt ist der konkrete Risikopunkt bei der ungeprüften POST-ID der externen Verknüpfung.
-- Bereits in neueren Commits behobene Punkte werden nicht erneut als offen geführt.

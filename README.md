@@ -31,6 +31,10 @@ Comprehensive open-source media database built with Django.
 See [docs/INSTALLATION.md](docs/INSTALLATION.md) for a general setup and [docs/INSTALLATION_UBERSPACE.md](docs/INSTALLATION_UBERSPACE.md) for Uberspace, including updates and releases. German versions are available as INSTALLATION.de.md and INSTALLATION_UBERSPACE.de.md.
 Quick start: `scripts/install.sh` once, then `scripts/update.sh` for every update.
 
+## Roadmap and Versioning
+
+See [docs/ROADMAP.md](docs/ROADMAP.md) for the public roadmap and versioning plan through 1.0.0. The German version is available at [docs/ROADMAP.de.md](docs/ROADMAP.de.md).
+
 ## Genre Catalog
 
 The curated genre list is documented in [docs/genres.md](docs/genres.md).
