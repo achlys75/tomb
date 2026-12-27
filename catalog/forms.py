@@ -1,8 +1,9 @@
 from django import forms
+from django.db import transaction
 from django.utils.translation import gettext as _
 from django.utils.translation import gettext_lazy as _lazy
-from .models import (Media, MediaItem, Genre, RPCDetail, BookDetail, FilmDetail,
-                     SerieDetail, MusikDetail, BoardGameDetail, VideospielDetail,
+from .models import (Media, MediaItem, Genre, GenreTranslation, RPCDetail, BookDetail,
+                     FilmDetail, SerieDetail, MusikDetail, BoardGameDetail, VideospielDetail,
                      MediaUsage, MediaLoan, UserSettings)
 from .genre_utils import get_genre_tree
 
@@ -40,10 +41,12 @@ class GenreForm(forms.ModelForm):
     NEW_ROOT = '__new_root__'
 
     category = forms.ChoiceField(label=_lazy('Category'), required=True)
+    name = forms.CharField(label=_lazy('Name (English)'), max_length=100)
+    name_de = forms.CharField(label=_lazy('Name (German)'), max_length=100)
 
     class Meta:
         model = Genre
-        fields = ['category', 'name', 'parent']
+        fields = ['category', 'name', 'name_de', 'parent']
 
     def __init__(self, *args, category=None, **kwargs):
         super().__init__(*args, **kwargs)
@@ -51,6 +54,11 @@ class GenreForm(forms.ModelForm):
         self.is_new_root = False
         self.category_label = ''
         self._parent_ids = set()
+
+        if self.instance.pk and not self.is_bound:
+            self.initial['name_de'] = self.instance.translations.filter(
+                language='de',
+            ).values_list('name', flat=True).first() or ''
 
         entries = get_genre_tree()
         roots = [entry for entry in entries if entry['depth'] == 0]
@@ -118,6 +126,17 @@ class GenreForm(forms.ModelForm):
         elif self.selected_category and not cleaned.get('parent'):
             cleaned['parent'] = self.selected_category['genre']
         return cleaned
+
+    @transaction.atomic
+    def save(self, commit=True):
+        genre = super().save(commit=commit)
+        if commit:
+            GenreTranslation.objects.update_or_create(
+                genre=genre,
+                language='de',
+                defaults={'name': self.cleaned_data['name_de']},
+            )
+        return genre
 
 
 class MediaItemForm(forms.ModelForm):

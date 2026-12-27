@@ -44,6 +44,11 @@
                 {{ form.name }}
                 <span class="text-red-600 text-sm">{{ form.name.errors }}</span>
             </p>
+            <p class="mb-4">
+                {{ form.name_de.label_tag }}
+                {{ form.name_de }}
+                <span class="text-red-600 text-sm">{{ form.name_de.errors }}</span>
+            </p>
             <div class="flex gap-2 mt-4">
                 <button type="submit" class="bg-blue-600 text-white px-6 py-2 rounded hover:bg-blue-700">{% trans "Save" %}</button>
                 <a href="{% url 'catalog:genre_list' %}" class="bg-gray-600 text-white px-6 py-2 rounded hover:bg-gray-700">{% trans "Cancel" %}</a>

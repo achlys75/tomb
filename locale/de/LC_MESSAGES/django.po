@@ -1186,7 +1186,7 @@ msgstr "Action-RPG"
 
 #: catalog/management/commands/seed_genres.py
 msgid "Adventure"
-msgstr "Adventure"
+msgstr "Abenteuer"
 
 #: catalog/management/commands/seed_genres.py
 msgid "Adventure Fiction"
@@ -2313,3 +2313,31 @@ msgstr "Weiter"
 #: templates/catalog/genre_form.html
 msgid "Change category"
 msgstr "Kategorie ändern"
+
+#: catalog/forms.py
+msgid "Name (English)"
+msgstr "Name (Englisch)"
+
+#: catalog/forms.py
+msgid "Name (German)"
+msgstr "Name (Deutsch)"
+
+#: catalog/models.py
+msgid "Translated name"
+msgstr "Übersetzter Name"
+
+#: catalog/models.py
+msgid "Genre translation"
+msgstr "Genre-Übersetzung"
+
+#: catalog/models.py
+msgid "Genre translations"
+msgstr "Genre-Übersetzungen"
+
+#: catalog/management/commands/seed_genres.py
+msgid "Prehistoric"
+msgstr "Prähistorisch"
+
+#: catalog/management/commands/seed_genres.py
+msgid "War"
+msgstr "Krieg"

@@ -11,7 +11,7 @@ def genre_sort_key(text):
 
 def get_genre_tree():
     """Return flat, depth-first genre entries with nested children attached."""
-    all_genres = list(Genre.objects.all())
+    all_genres = list(Genre.objects.prefetch_related('translations').all())
     children = {}
     roots = []
     for genre in all_genres:

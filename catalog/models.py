@@ -1,6 +1,7 @@
+from django.conf import settings
 from django.db import models
 from django.contrib.auth.models import User
-from django.utils.translation import gettext, gettext_lazy as _
+from django.utils.translation import gettext, gettext_lazy as _, get_language
 
 
 class MediaType(models.TextChoices):
@@ -67,14 +68,57 @@ class Genre(models.Model):
         ]
 
     def display_name(self):
-        """Translate cataloged names; other names fall back to the stored value."""
-        return gettext(self.name)
+        """Return the database translation, then the curated gettext fallback."""
+        language = (get_language() or 'en').split('-')[0]
+        if language == 'en':
+            return self.name
+
+        prefetched = getattr(self, '_prefetched_objects_cache', {}).get('translations')
+        if prefetched is not None:
+            translated = next(
+                (item.name for item in prefetched if item.language == language),
+                '',
+            )
+        else:
+            translated = self.translations.filter(
+                language=language,
+            ).values_list('name', flat=True).first()
+        return translated or gettext(self.name)
     display_name.short_description = _('Name')
 
     def __str__(self):
         if self.parent:
             return f"{self.parent} → {self.display_name()}"
         return self.display_name()
+
+
+class GenreTranslation(models.Model):
+    """Language-specific display name for a global genre."""
+    genre = models.ForeignKey(
+        Genre,
+        on_delete=models.CASCADE,
+        related_name='translations',
+        verbose_name=_('Genre'),
+    )
+    language = models.CharField(
+        max_length=5,
+        choices=settings.LANGUAGES,
+        verbose_name=_('Language'),
+    )
+    name = models.CharField(max_length=100, verbose_name=_('Translated name'))
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=['genre', 'language'],
+                name='unique_genre_translation_language',
+            ),
+        ]
+        verbose_name = _('Genre translation')
+        verbose_name_plural = _('Genre translations')
+
+    def __str__(self):
+        return f'{self.genre.name} ({self.language}): {self.name}'
 
 
 class Media(models.Model):

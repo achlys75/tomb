@@ -1,14 +1,13 @@
 from django.core.management.base import BaseCommand
 from django.utils.translation import gettext as _
-from catalog.models import Genre
+from catalog.models import Genre, GenreTranslation
 
 # Curated genre list based on IMDb genres (film/series), BISAC book categories
 # (literature), and established music and gaming genres.
-# Curated names are stored in English and translated at display time with gettext.
-# Names without a catalog entry fall back to their stored value.
+# Canonical names are stored in English. Database translations take precedence;
+# curated names without a database row use the gettext catalog as a fallback.
 # Hierarchical, up to three levels, idempotent.
 # Structure: (name, [(child, [(grandchild, [])])])
-# Dynamic genre names are maintained manually in locale/de/LC_MESSAGES/django.po.
 
 GENRES = [('Fiction',
   [('Novel', []),
@@ -30,10 +29,10 @@ GENRES = [('Fiction',
     [('Space Opera', []), ('Cyberpunk', []), ('Steampunk', []), ('Post-Apocalyptic', [])]),
    ('Horror',
     [('Gothic', []), ('Splatter', []), ('Cosmic Horror', []), ('Psychological Horror', [])]),
-   ('Romance Novel',
+   ('Romance',
     [('Historical Romance', []), ('Contemporary Romance', []), ('Romantic Suspense', [])]),
-   ('Historical Novel', []),
-   ('Adventure Fiction', []),
+   ('Historical', [('Prehistoric', [])]),
+   ('Adventure', []),
    ('Satire', []),
    ('Dystopia', []),
    ('Fairy Tales and Legends',
@@ -41,7 +40,7 @@ GENRES = [('Fiction',
    ('Short Stories', [])]),
  ('Non-fiction',
   [('Biography', []),
-   ('History', []),
+   ('History', [('Prehistoric', [])]),
    ('Politics', []),
    ('Science',
     [('Natural Science', []),
@@ -82,7 +81,7 @@ GENRES = [('Fiction',
    ('Graphic Novel', [])]),
  ('Film and Series',
   [('Action', []),
-   ('Adventure Film', []),
+   ('Adventure', []),
    ('Animation', [('Anime', []), ('Cartoon', []), ('Stop-Motion', []), ('Computer Animation', [])]),
    ('Comedy',
     [('Romantic Comedy', []),
@@ -96,7 +95,7 @@ GENRES = [('Fiction',
    ('Family', []),
    ('Fantasy', []),
    ('Film Noir', []),
-   ('Historical Film', []),
+   ('Historical', [('Prehistoric', [])]),
    ('Horror',
     [('Slasher', []),
      ('Found Footage', []),
@@ -110,7 +109,7 @@ GENRES = [('Fiction',
    ('Science Fiction', []),
    ('Sport', []),
    ('Thriller', []),
-   ('War Film', []),
+   ('War', []),
    ('Western', []),
    ('Biography', [])]),
  ('Music',
@@ -164,7 +163,7 @@ GENRES = [('Fiction',
     [('High Fantasy', []), ('Low Fantasy', []), ('Sword & Sorcery', []), ('Dark Fantasy', [])]),
    ('Science Fiction', [('Space Opera', []), ('Cyberpunk', []), ('Solarpunk', [])]),
    ('Horror', []),
-   ('Historical', [('Antiquity', []), ('Middle Ages', []), ('World War II', [])]),
+   ('Historical', [('Prehistoric', []), ('Antiquity', []), ('Middle Ages', []), ('World War II', [])]),
    ('Superheroes', []),
    ('Post-Apocalyptic', []),
    ('Mystery and Investigation', [])]),
@@ -202,14 +201,41 @@ GENRES = [('Fiction',
    ('Platformer', [('2D Platformer', []), ('3D Platformer', []), ('Precision Platformer', [])]),
    ('Puzzle', [('Match-3', []), ('Logic Puzzle', []), ('Physics Puzzle', [])]),
    ('Sports', [('Football', []), ('Basketball', []), ('Ice Hockey', []), ('Racing', [])]),
-   ('Horror', [('Survival Horror', []), ('Psychological Horror', []), ('Action Horror', [])])])]
+   ('Horror', [('Survival Horror', []), ('Psychological Horror', []), ('Action Horror', [])]),
+   ('Historical', [('Prehistoric', [])])])]
 
 
-def _create(name, parent, children):
+# Branch-specific translations for renamed and newly added genres. Other curated
+# names continue to use locale/de/LC_MESSAGES/django.po as their fallback.
+TRANSLATION_OVERRIDES = {
+    ('Fiction', 'Historical'): 'Historisch',
+    ('Fiction', 'Historical', 'Prehistoric'): 'Prähistorisch',
+    ('Fiction', 'Adventure'): 'Abenteuer',
+    ('Fiction', 'Romance'): 'Romantik',
+    ('Non-fiction', 'History', 'Prehistoric'): 'Vorgeschichte',
+    ('Film and Series', 'Historical'): 'Historisch',
+    ('Film and Series', 'Historical', 'Prehistoric'): 'Prähistorisch',
+    ('Film and Series', 'Adventure'): 'Abenteuer',
+    ('Film and Series', 'War'): 'Krieg',
+    ('Roleplaying game', 'Historical'): 'Historisch',
+    ('Roleplaying game', 'Historical', 'Prehistoric'): 'Prähistorisch',
+    ('Video game', 'Historical'): 'Historisch',
+    ('Video game', 'Historical', 'Prehistoric'): 'Prähistorisch',
+}
+
+
+def _create(name, parent, children, path=()):
     obj, created = Genre.objects.get_or_create(name=name, parent=parent)
+    current_path = path + (name,)
+    if current_path in TRANSLATION_OVERRIDES:
+        GenreTranslation.objects.update_or_create(
+            genre=obj,
+            language='de',
+            defaults={'name': TRANSLATION_OVERRIDES[current_path]},
+        )
     count = 1 if created else 0
     for child_name, grandchildren in children:
-        count += _create(child_name, obj, grandchildren)
+        count += _create(child_name, obj, grandchildren, current_path)
     return count
 
 

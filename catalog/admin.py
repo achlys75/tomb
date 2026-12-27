@@ -1,14 +1,20 @@
 from django.contrib import admin
-from .models import (Media, MediaItem, Genre, RPCDetail, BookDetail, FilmDetail,
-                     SerieDetail, MusikDetail, BoardGameDetail, VideospielDetail,
+from .models import (Media, MediaItem, Genre, GenreTranslation, RPCDetail, BookDetail,
+                     FilmDetail, SerieDetail, MusikDetail, BoardGameDetail, VideospielDetail,
                      MediaUsage, MediaLoan, ExternalReference)
+
+
+class GenreTranslationInline(admin.TabularInline):
+    model = GenreTranslation
+    extra = 1
 
 
 @admin.register(Genre)
 class GenreAdmin(admin.ModelAdmin):
     list_display = ['display_name', 'parent']
     list_filter = ['parent']
-    search_fields = ['name']
+    search_fields = ['name', 'translations__name']
+    inlines = [GenreTranslationInline]
 
 
 class MediaItemInline(admin.TabularInline):

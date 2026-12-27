@@ -15,21 +15,31 @@ First select a root category. Then either keep the parent set to
 "Directly in this category" or select an existing genre from that branch as
 the parent. "New root category" creates an independent root. Category and
 parent choices use the same translated, depth-first order as the genre overview.
+Every new genre requires an English and a German name.
 
 Based on the IMDb genre list (film/series), BISAC book categories (literature)
 and established music and gaming genres. Only established genre names are used,
 no invented categories.
 
-Curated names are stored in English and translated at display time with gettext.
-The German translations are maintained manually in
-`locale/de/LC_MESSAGES/django.po`, because `makemessages` cannot extract dynamic
-database values. Custom names without a catalog entry appear as entered. A custom
-name that exactly matches a curated `msgid` uses that translation as well.
+Canonical names are stored in English in `Genre.name`. Language-specific display
+names are stored globally in `GenreTranslation`. The active database translation
+takes precedence, followed by the curated gettext fallback in
+`locale/de/LC_MESSAGES/django.po` and finally the canonical name. The genre admin
+provides an inline for maintaining translations of existing and custom genres.
 
-Migration `0006_english_genre_names` renames existing curated genres using their
-full hierarchy. Custom paths remain unchanged. If both language variants of a
-curated name already exist, the migration preserves media assignments and child
-genres while merging the duplicate.
+Use the same canonical name across categories for the same concept and different
+names for genuinely different concepts. For example, `Fiction → Historical` and
+`Non-fiction → History` remain distinct. Branch-specific German translations are
+stored per genre, so identical canonical names can still have natural German
+labels in different contexts.
+
+Migration `0006_english_genre_names` renamed existing curated genres using their
+full hierarchy. Migration `0007_genre_translations_and_historical` adds database
+translations, aligns Historical, Adventure, Romance and War, and adds Prehistoric
+under Fiction, Film and Series, Roleplaying game, Video game and Non-fiction →
+History. Custom paths remain unchanged. If old and new name variants both exist,
+the migration preserves media assignments, translations and child genres while
+merging the duplicate.
 
 When cataloging media, suggestions are filtered by media type using stable English
 root names. Search shows the translated full path, for example
@@ -39,15 +49,17 @@ and diacritic-insensitive comparison.
 
 ## Current list
 
-- **Fiction**: Novel, Crime, Thriller, Fantasy, Science Fiction, Horror, Romance Novel, Historical Novel, Adventure Fiction, Satire, Dystopia, Fairy Tales and Legends, Short Stories
+- **Fiction**: Novel, Crime, Thriller, Fantasy, Science Fiction, Horror, Romance, Historical, Adventure, Satire, Dystopia, Fairy Tales and Legends, Short Stories
   - Crime: Historical Crime, Nordic Noir, Cozy Mystery, Hardboiled, Whodunit, Police Procedural
   - Thriller: Psychological Thriller, Political Thriller, Mystery Thriller, Techno-Thriller
   - Fantasy: Epic Fantasy, Urban Fantasy, Romantasy, Dark Fantasy
   - Science Fiction: Space Opera, Cyberpunk, Steampunk, Post-Apocalyptic
   - Horror: Gothic, Splatter, Cosmic Horror, Psychological Horror
-  - Romance Novel: Historical Romance, Contemporary Romance, Romantic Suspense
+  - Romance: Historical Romance, Contemporary Romance, Romantic Suspense
+  - Historical: Prehistoric
   - Fairy Tales and Legends: Fairy Tales, Sagas, Legends, Fables, Myths
 - **Non-fiction**: Biography, History, Politics, Science, Philosophy, Essays, Guidebook, Travel, Cookbook, Art, True Crime
+  - History: Prehistoric
   - Science: Natural Science, Humanities, Social Science, Technology, Popular Science
 - **Children's and Young Adult Books**: Picture Book, Children's Book, Young Adult Book
   - Children's Book: Read-Aloud Book, Early Reader Book
@@ -57,9 +69,10 @@ and diacritic-insensitive comparison.
 - **Comics and Manga**: Comic, Manga, Graphic Novel
   - Comic: Superheroes, Franco-Belgian Comic, Underground, Independent Comic, Webcomic
   - Manga: Shōnen, Shōjo, Seinen, Josei, Kodomo
-- **Film and Series**: Action, Adventure Film, Animation, Comedy, Crime, Documentary, Drama, Family, Fantasy, Film Noir, Historical Film, Horror, Musical, Mystery, Romance, Science Fiction, Sport, Thriller, War Film, Western, Biography
+- **Film and Series**: Action, Adventure, Animation, Comedy, Crime, Documentary, Drama, Family, Fantasy, Film Noir, Historical, Horror, Musical, Mystery, Romance, Science Fiction, Sport, Thriller, War, Western, Biography
   - Animation: Anime, Cartoon, Stop-Motion, Computer Animation
   - Comedy: Romantic Comedy, Slapstick, Screwball Comedy, Black Comedy, Parody
+  - Historical: Prehistoric
   - Horror: Slasher, Found Footage, Supernatural, Zombie, Monster, Psychological Horror
 - **Music**: Rock, Pop, Jazz, Classical, Hip-Hop, Electronic, Metal, Folk, Blues, Soul and Funk, Country, Punk, Reggae, Soundtrack
   - Rock: Classic Rock, Hard Rock, Alternative, Indie, Progressive Rock, Punk Rock
@@ -79,9 +92,10 @@ and diacritic-insensitive comparison.
 - **Roleplaying game**: Fantasy, Science Fiction, Horror, Historical, Superheroes, Post-Apocalyptic, Mystery and Investigation
   - Fantasy: High Fantasy, Low Fantasy, Sword & Sorcery, Dark Fantasy
   - Science Fiction: Space Opera, Cyberpunk, Solarpunk
-  - Historical: Antiquity, Middle Ages, World War II
+  - Historical: Prehistoric, Antiquity, Middle Ages, World War II
 - **Board game**: Strategy, Cooperative, Deckbuilding, Worker Placement, Legacy, Party, Enthusiast Game, Family Game, Solo
-- **Video game**: Action, Adventure, Roleplaying game, Strategy, Simulation, Platformer, Puzzle, Sports, Horror
+- **Video game**: Action, Adventure, Roleplaying game, Strategy, Simulation, Platformer, Puzzle, Sports, Horror, Historical
+  - Historical: Prehistoric
   - Action: Shooter, Beat 'em up, Hack and Slash, Fighting, Battle Royale
   - Adventure: Point-and-Click, Visual Novel, Text Adventure, Walking Simulator
   - Roleplaying game: JRPG, Roguelike, Action-RPG, MMORPG, Tactical RPG
