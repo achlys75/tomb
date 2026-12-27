@@ -1,25 +1,28 @@
-# Genre-Katalog
+# Genre Catalog
 
-Die kuratierte Genre-Liste liegt in `catalog/management/commands/seed_genres.py`.
-Import auf dem Server:
+German version: [genres.de.md](genres.de.md)
+
+The curated genre list lives in `catalog/management/commands/seed_genres.py`.
+Import it on the server:
 
 ```bash
 python manage.py seed_genres
 ```
 
-Das Command ist idempotent und unterstützt bis zu drei Hierarchieebenen.
-Zusätzliche Genres lassen sich in der Weboberfläche unter "Genres verwalten" anlegen.
+The command is idempotent and supports up to three hierarchy levels.
+Additional genres can be created in the web UI under "Genres verwalten" (manage genres).
 
-Grundlage: IMDb-Genreliste (Film/Serie), BISAC-Buchhandelskategorien (Literatur)
-und etablierte Musik-/Spielgenres. Es werden nur etablierte Genre-Bezeichnungen
-verwendet, keine erfundenen Kategorien.
+Based on the IMDb genre list (film/series), BISAC book categories (literature)
+and established music and gaming genres. Only established genre names are used,
+no invented categories. Genre names are currently German, matching the application.
 
-In der Medien-Erfassung werden die Vorschläge nach Medientyp gefiltert:
-Bücher sehen Belletristik, Sachbuch, Kinder- und Jugendbuch, Lyrik, Drama und
-Comic/Manga; Filme nur "Film und Serie" usw. Die Suche zeigt den vollen Pfad,
-z.B. "Belletristik → Science Fiction → Steampunk".
-
-## Aktuelle Liste
+When cataloging media, suggestions are filtered by media type: books see
+Belletristik (fiction), Sachbuch (non-fiction), Kinder- und Jugendbuch (children
+and young adult), Lyrik (poetry), Drama and Comic/Manga; films only see
+"Film und Serie" and so on. Search shows the full path, for example
+"Belletristik → Science Fiction → Steampunk". Lists are ordered hierarchically
+by German alphabetical rules.
+## Current list
 
 - **Belletristik**
   - Roman
