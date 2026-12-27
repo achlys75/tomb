@@ -11,10 +11,12 @@
         </div>
         {% if genres %}
             <ul class="space-y-2">
-                {% for genre in genres %}
+                {% for entry in genres %}
                 <li class="border rounded p-3 flex justify-between items-center">
-                    <span>{{ genre }}</span>
-                    <form method="post" action="{% url 'catalog:genre_delete' genre.pk %}">
+                    <span style="margin-left: {{ entry.depth }}rem;" class="{% if entry.depth == 0 %}font-bold{% endif %}">
+                        {% if entry.depth > 0 %}<span class="text-gray-400">↳ </span>{% endif %}{{ entry.genre.name }}
+                    </span>
+                    <form method="post" action="{% url 'catalog:genre_delete' entry.genre.pk %}">
                         {% csrf_token %}
                         <button type="submit" class="text-red-600 hover:underline text-sm">Löschen</button>
                     </form>
