@@ -58,6 +58,15 @@ read -p "Domain (z.B. tomb.example.com, leer für keine): " DOMAIN
 read -p "Git Repository URL [https://github.com/achlys75/tomb.git]: " GIT_REPO
 GIT_REPO="${GIT_REPO:-https://github.com/achlys75/tomb.git}"
 
+# 7. Sprache (Standardsprache der Anwendung)
+read -p "Sprache (de/en) [de]: " LANGUAGE
+LANGUAGE="${LANGUAGE:-de}"
+while [[ "$LANGUAGE" != "de" && "$LANGUAGE" != "en" ]]; do
+    log_error "Bitte 'de' oder 'en' eingeben"
+    read -p "Sprache (de/en) [de]: " LANGUAGE
+    LANGUAGE="${LANGUAGE:-de}"
+done
+
 echo ""
 echo "=== Zusammenfassung ==="
 echo "App-Verzeichnis:  $APP_DIR"
@@ -66,6 +75,7 @@ echo "DB-User:          $DB_USER"
 echo "Port:             $PORT"
 echo "Domain:           ${DOMAIN:-<keine>}"
 echo "Git Repo:         $GIT_REPO"
+echo "Sprache:           $LANGUAGE"
 echo ""
 read -p "Korrekt? (Y/n) " -n 1 -r
 echo
@@ -83,6 +93,7 @@ DB_USER="$DB_USER"
 PORT="$PORT"
 DOMAIN="$DOMAIN"
 GIT_REPO="$GIT_REPO"
+TOMB_LANGUAGE="$LANGUAGE"
 PID_FILE="$APP_DIR/gunicorn.pid"
 BACKUP_DIR="$HOME/backups/tomb"
 EOF
@@ -102,6 +113,7 @@ DB_USER=$DB_USER
 DB_PASSWORD=
 DB_HOST=localhost
 DB_PORT=5432
+TOMB_LANGUAGE=$LANGUAGE
 DJANGO_ALLOWED_HOSTS=localhost,127.0.0.1,${DOMAIN:-localhost}
 CSRF_TRUSTED_ORIGINS=${DOMAIN:+https://$DOMAIN}
 BGG_TOKEN=
