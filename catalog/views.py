@@ -1,3 +1,6 @@
+import subprocess
+
+from django.conf import settings as django_settings
 from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib.auth.decorators import login_required
 from django.contrib import messages
@@ -145,6 +148,20 @@ def _get_genre_descendant_ids(genre_id):
     return ids
 
 
+def _get_app_version():
+    """Aktuelle TOMB-Version aus git (Tag oder Commit-Hash)."""
+    try:
+        result = subprocess.run(
+            ['git', 'describe', '--tags', '--always', '--dirty'],
+            cwd=django_settings.BASE_DIR, capture_output=True, text=True, timeout=5
+        )
+        if result.returncode == 0:
+            return result.stdout.strip()
+    except Exception:
+        pass
+    return 'unbekannt'
+
+
 def _get_default_currency(user):
     s = UserSettings.objects.filter(user=user).first()
     return s.default_currency if s else 'EUR'
@@ -162,7 +179,10 @@ def settings(request):
             return redirect('catalog:settings')
     else:
         form = UserSettingsForm(instance=user_settings)
-    return render(request, 'catalog/settings.html', {'form': form})
+    return render(request, 'catalog/settings.html', {
+        'form': form,
+        'app_version': _get_app_version(),
+    })
 
 
 @login_required
