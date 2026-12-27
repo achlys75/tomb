@@ -57,3 +57,47 @@ msgstr "Speichern"
 #: templates/catalog/settings.html
 msgid "The default currency is preselected for new media and can be changed per medium."
 msgstr "Die Standardwährung wird bei neuen Medien vorausgewählt und lässt sich dort pro Medium ändern."
+
+#: templates/catalog/media_list.html
+msgid "Media"
+msgstr "Medien"
+
+#: templates/catalog/media_list.html
+msgid "My media"
+msgstr "Meine Medien"
+
+#: templates/catalog/media_list.html
+msgid "Search..."
+msgstr "Suche..."
+
+#: templates/catalog/media_list.html
+msgid "All types"
+msgstr "Alle Typen"
+
+#: templates/catalog/media_list.html
+msgid "Filter"
+msgstr "Filtern"
+
+#: templates/catalog/media_list.html
+msgid "+ New medium"
+msgstr "+ Neues Medium"
+
+#: templates/catalog/media_list.html
+msgid "Filter genres, e.g. Steampunk..."
+msgstr "Genre filtern, z.B. Steampunk..."
+
+#: templates/catalog/_media_list.html
+msgid "Details"
+msgstr "Details"
+
+#: templates/catalog/_media_list.html
+msgid "Edit"
+msgstr "Bearbeiten"
+
+#: templates/catalog/_media_list.html
+msgid "No media found."
+msgstr "Keine Medien gefunden."
+
+#: templates/catalog/_media_list.html
+msgid "Create the first medium"
+msgstr "Erstes Medium anlegen"
