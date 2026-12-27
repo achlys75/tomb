@@ -4,26 +4,14 @@
 {% block title %}{% trans "Genres" %} - TOMB{% endblock %}
 
 {% block content %}
-<div class="max-w-2xl mx-auto">
+<div class="max-w-3xl mx-auto">
     <div class="bg-white p-6 rounded-lg shadow">
         <div class="flex justify-between items-center mb-4">
             <h1 class="text-2xl font-bold">{% trans "Genres" %}</h1>
             <a href="{% url 'catalog:genre_create' %}" class="bg-green-600 text-white px-4 py-2 rounded hover:bg-green-700">{% trans "+ New genre" %}</a>
         </div>
         {% if genres %}
-            <ul class="space-y-2">
-                {% for entry in genres %}
-                <li class="border rounded p-3 flex justify-between items-center">
-                    <span style="margin-left: {{ entry.depth }}rem;" class="{% if entry.depth == 0 %}font-bold{% endif %}">
-                        {% if entry.depth > 0 %}<span class="text-gray-400">↳ </span>{% endif %}{{ entry.name }}
-                    </span>
-                    <form method="post" action="{% url 'catalog:genre_delete' entry.genre.pk %}">
-                        {% csrf_token %}
-                        <button type="submit" class="text-red-600 hover:underline text-sm">{% trans "Delete" %}</button>
-                    </form>
-                </li>
-                {% endfor %}
-            </ul>
+            {% include 'catalog/_genre_tree.html' with entries=genres %}
         {% else %}
             <p class="text-gray-500">{% trans "No genres yet. Create some to be able to assign them to media." %}</p>
         {% endif %}

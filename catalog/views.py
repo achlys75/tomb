@@ -49,7 +49,8 @@ def _genre_sort_key(text):
 
 def _get_genre_tree():
     """Alle Genres hierarchisch alphabetisch: Hauptgenre, Subgenre, Subsubgenre.
-    Liefert eine flache Liste in Baumreihenfolge mit depth fuer die Einrueckung."""
+    Liefert eine flache Liste in Baumreihenfolge. Jedes Entry enthaelt zusätzlich
+    seine direkten Kinder fuer die ausklappbare Verwaltungsansicht."""
     all_genres = list(Genre.objects.all())
     children = {}
     roots = []
@@ -64,16 +65,19 @@ def _get_genre_tree():
     def walk(node, depth, root_name, parent_path):
         display_name = node.display_name()
         path = f"{parent_path} → {display_name}" if parent_path else display_name
-        entries.append({
+        entry = {
             'genre': node,
             'id': str(node.id),
             'depth': depth,
             'name': display_name,
             'path': path,
             'root': root_name,
-        })
+            'children': [],
+        }
+        entries.append(entry)
         for child in sorted(children.get(node.id, []), key=lambda g: _genre_sort_key(g.display_name())):
-            walk(child, depth + 1, root_name, path)
+            entry['children'].append(walk(child, depth + 1, root_name, path))
+        return entry
 
     for root in sorted(roots, key=lambda g: _genre_sort_key(g.display_name())):
         walk(root, 0, root.name, '')
@@ -325,8 +329,10 @@ def media_delete(request, pk):
 
 @login_required
 def genre_list(request):
-    """Alle Genres auflisten, hierarchisch alphabetisch geordnet"""
-    return render(request, 'catalog/genre_list.html', {'genres': _get_genre_tree()})
+    """Alle Genres als ausklappbaren Baum auflisten"""
+    entries = _get_genre_tree()
+    roots = [entry for entry in entries if entry['depth'] == 0]
+    return render(request, 'catalog/genre_list.html', {'genres': roots})
 
 
 @login_required
