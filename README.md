@@ -29,7 +29,7 @@ Comprehensive open-source media database built with Django.
 ## Installation and Updates
 
 See [docs/INSTALLATION.md](docs/INSTALLATION.md) for a general setup and [docs/INSTALLATION_UBERSPACE.md](docs/INSTALLATION_UBERSPACE.md) for Uberspace, including updates and releases. German versions are available as INSTALLATION.de.md and INSTALLATION_UBERSPACE.de.md.
-Quick start: `scripts/install.sh` once, then `scripts/update.sh` for every update.
+For a fresh Uberspace installation, `scripts/install.sh` prepares the application and configuration. Existing installations use `scripts/update.sh` for updates; see the installation guide for the required configuration and backup restore procedure.
 
 ## Roadmap and Versioning
 

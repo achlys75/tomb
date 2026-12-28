@@ -8,7 +8,16 @@
     <div class="bg-white p-6 rounded-lg shadow">
         <h1 class="text-2xl font-bold mb-4 text-red-600">{% trans "Delete genre" %}</h1>
         <p class="mb-4">{% trans "Do you really want to delete this genre?" %} <strong>{{ genre }}</strong></p>
-        <p class="text-gray-600 mb-6">{% trans "The assignment to media is removed, the media themselves are kept." %}</p>
+        {% if subgenre_count %}
+        <p class="text-red-600 mb-4">
+            {% blocktrans count counter=subgenre_count %}This genre has one direct subgenre.{% plural %}This genre has {{ counter }} direct subgenres.{% endblocktrans %}
+        </p>
+        <p class="text-gray-600 mb-6">{% trans "Move or delete the subgenres first. No data has been changed." %}</p>
+        <a href="{% url 'catalog:genre_list' %}" class="inline-block bg-gray-600 text-white px-6 py-2 rounded hover:bg-gray-700">{% trans "Back to genres" %}</a>
+        {% else %}
+        <p class="text-gray-600 mb-6">
+            {% blocktrans count counter=media_count %}The assignment to one medium is removed, the medium itself is kept.{% plural %}The assignments to {{ counter }} media entries are removed, the media themselves are kept.{% endblocktrans %}
+        </p>
         <form method="post">
             {% csrf_token %}
             <div class="flex gap-2">
@@ -16,6 +25,7 @@
                 <a href="{% url 'catalog:genre_list' %}" class="bg-gray-600 text-white px-6 py-2 rounded hover:bg-gray-700">{% trans "Cancel" %}</a>
             </div>
         </form>
+        {% endif %}
     </div>
 </div>
 {% endblock %}

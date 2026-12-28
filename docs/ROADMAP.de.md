@@ -31,19 +31,26 @@ Die Stabilisierung wird als 0.1.1, 0.1.2 und weitere Patchversionen ausgeliefert
 
 - Genre-Filter mit leerer Option für „Alle Genres“, sichtbare Login-Fehler und korrekter Template-Name für die Passwort-Zurücksetzung ([media_list.html](https://github.com/achlys75/tomb/blob/49d45d17ac0773edc069cb52ae3eed22a9369a29/templates/catalog/media_list.html), [login.html](https://github.com/achlys75/tomb/blob/49d45d17ac0773edc069cb52ae3eed22a9369a29/templates/registration/login.html)).
 - Datumsfelder mit `%Y-%m-%d` und `type="date"`, Validierung negativer Zahlen und Prüfung `due_date >= loan_date` ([forms.py](https://github.com/achlys75/tomb/blob/49d45d17ac0773edc069cb52ae3eed22a9369a29/catalog/forms.py)).
-- Kaufpreis `0,00` anzeigen, überfällige Ausleihen zurückbuchen und Items rekursiv einschließlich Bearbeiten und Löschen darstellen ([media_detail.html](https://github.com/achlys75/tomb/blob/49d45d17ac0773edc069cb52ae3eed22a9369a29/templates/catalog/media_detail.html)).
-- Ungültige POST-IDs bei externen Verknüpfungen abfangen ([views.py](https://github.com/achlys75/tomb/blob/49d45d17ac0773edc069cb52ae3eed22a9369a29/catalog/views.py)).
+- Kaufpreis `0,00` anzeigen und überfällige Ausleihen zurückbuchen ([media_detail.html](https://github.com/achlys75/tomb/blob/49d45d17ac0773edc069cb52ae3eed22a9369a29/templates/catalog/media_detail.html)).
+- Ungültige Media-IDs bei externen Verknüpfungen abfangen. Die vollständige Validierung externer Quellen, IDs und URLs bleibt ein separates Arbeitspaket ([views.py](https://github.com/achlys75/tomb/blob/49d45d17ac0773edc069cb52ae3eed22a9369a29/catalog/views.py)).
 - Genre-Löschung an die vorhandene Bestätigungsseite anbinden. Der Genrebaum sendet derzeit direkt ein POST ([_genre_tree.html](https://github.com/achlys75/tomb/blob/49d45d17ac0773edc069cb52ae3eed22a9369a29/templates/catalog/_genre_tree.html)).
-- `DEBUG` standardmäßig deaktivieren, Secret-Key-Fallback entfernen, sichere Cookies und HTTPS-Einstellungen ergänzen, Login-Versuche begrenzen und `.env`-Rechte restriktiv setzen ([settings.py](https://github.com/achlys75/tomb/blob/49d45d17ac0773edc069cb52ae3eed22a9369a29/tomb/settings.py)).
+- `DEBUG` standardmäßig deaktivieren, Secret-Key-Fallback entfernen, sichere Cookies und HTTPS-Einstellungen ergänzen sowie `.env`-Rechte restriktiv setzen ([settings.py](https://github.com/achlys75/tomb/blob/49d45d17ac0773edc069cb52ae3eed22a9369a29/tomb/settings.py)).
 - Medium und Detaildaten transaktional speichern. Constraints für Hauptgenres, Item-Zyklen und Verleihzeiträume ergänzen. Den Dubletten-Merge in Migration `0006` für Neuinstallationen absichern ([models.py](https://github.com/achlys75/tomb/blob/49d45d17ac0773edc069cb52ae3eed22a9369a29/catalog/models.py)).
 - `venv`-Pfade, Stash-Verhalten, `pg_dump`, Gunicorn-Stopp und kontrollierte Dependency-Updates in Installation und Update reparieren ([update.sh](https://github.com/achlys75/tomb/blob/49d45d17ac0773edc069cb52ae3eed22a9369a29/scripts/update.sh)).
 
-Abnahme: Update und Backup-Wiederherstellung laufen auf einem PostgreSQL-Testsystem erfolgreich. Ungültige Eingaben verursachen keinen Datenverlust und keinen Serverfehler.
+Für 0.1.3 sind die kritischen Hotfixes gebündelt: Genre-Auswahl beim Bearbeiten und Typwechsel erhalten, Genre-Löschung mit `PROTECT` kontrollieren, Genre-Zyklen in Formularen, ORM und PostgreSQL verhindern, Genre-Verwaltung auf Staff beschränken, `reset_genres` atomar ausführen, doppelte Rückgaben unverändert lassen, lokale Rückgabedaten verwenden und ungültige Filter abfangen. Installation, Update und Wiederherstellungsdokumentation werden gleichzeitig gehärtet.
+
+Nicht Bestandteil dieses Hotfix-Releases sind benutzerdefinierte Hauptgenre-Zuordnungen, vollständige Rechte für globale Genres, externe Referenzvalidierung, `seed_genres`-Übersetzungsschutz, Login-Rate-Limiting, rekursive Item-Bearbeitung und der Wechsel zu Django 6.1.
+
+Abnahme: Update und Backup-Wiederherstellung laufen auf einem PostgreSQL-Testsystem erfolgreich. Die automatisierten Tests sowie Browser-Rundläufe für Medien und Genres bestehen in Deutsch und Englisch. Ungültige Eingaben verursachen keinen Datenverlust und keinen Serverfehler.
 
 ## 0.2.0: Rechte, aktuelle Django-Version und Qualitätssicherung
 
 - Rechte für globale Genres einführen: ansehen, anlegen, ändern und löschen. Das Löschen zeigt vorher die Auswirkungen auf Untergenres und Medienzuordnungen.
-- Auf die aktuelle stabile Django-6.1.x-Version umstellen und eine Lockdatei einführen.
+- Benutzerdefinierte Hauptgenres den Medientypen zuordenbar machen und zulässige Genre-Zuordnungen serverseitig validieren.
+- Externe Quellen, IDs und URL-Schemata validieren, individuelle Genre-Übersetzungen beim Seed schützen und fehlgeschlagene Login-Versuche begrenzen.
+- Items rekursiv einschließlich direkter Bearbeitung und Löschung darstellen.
+- Auf die aktuelle stabile Django-6.1.x-Version umstellen und eine Lockdatei einführen. Dabei die veralteten `CheckConstraint`-Parameter von `check` auf `condition` umstellen.
 - Automatisierte PostgreSQL-Tests für Migrationen, Neuinstallation, Upgrade, Formulare, Verleih, Rechte, Besitzertrennung und Transaktionen aufbauen.
 - Browser-Tests für Genre-Filter, Login, Medienformulare und rekursive Items ergänzen.
 - CI für jeden Pull Request und versionierte, möglichst lokal ausgelieferte JavaScript-Abhängigkeiten einrichten ([base.html](https://github.com/achlys75/tomb/blob/49d45d17ac0773edc069cb52ae3eed22a9369a29/templates/base.html)).

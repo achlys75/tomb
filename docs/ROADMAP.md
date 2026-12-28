@@ -31,19 +31,26 @@ Stabilization work will be delivered as 0.1.1, 0.1.2, and further patch releases
 
 - Add an empty option for “All genres” to the genre filter, visible login errors, and the correct template name for password reset ([media_list.html](https://github.com/achlys75/tomb/blob/49d45d17ac0773edc069cb52ae3eed22a9369a29/templates/catalog/media_list.html), [login.html](https://github.com/achlys75/tomb/blob/49d45d17ac0773edc069cb52ae3eed22a9369a29/templates/registration/login.html)).
 - Use `%Y-%m-%d` and `type="date"` for date fields, reject negative numbers, and enforce `due_date >= loan_date` ([forms.py](https://github.com/achlys75/tomb/blob/49d45d17ac0773edc069cb52ae3eed22a9369a29/catalog/forms.py)).
-- Display a purchase price of `0.00`, allow overdue loans to be returned, and render items recursively including edit and delete controls ([media_detail.html](https://github.com/achlys75/tomb/blob/49d45d17ac0773edc069cb52ae3eed22a9369a29/templates/catalog/media_detail.html)).
-- Reject invalid POST IDs when linking external matches ([views.py](https://github.com/achlys75/tomb/blob/49d45d17ac0773edc069cb52ae3eed22a9369a29/catalog/views.py)).
+- Display a purchase price of `0.00` and allow overdue loans to be returned ([media_detail.html](https://github.com/achlys75/tomb/blob/49d45d17ac0773edc069cb52ae3eed22a9369a29/templates/catalog/media_detail.html)).
+- Reject invalid media IDs when linking external matches. Full validation of external sources, IDs, and URLs remains a separate work package ([views.py](https://github.com/achlys75/tomb/blob/49d45d17ac0773edc069cb52ae3eed22a9369a29/catalog/views.py)).
 - Connect genre deletion to the existing confirmation page. The genre tree currently sends a direct POST ([_genre_tree.html](https://github.com/achlys75/tomb/blob/49d45d17ac0773edc069cb52ae3eed22a9369a29/templates/catalog/_genre_tree.html)).
-- Disable `DEBUG` by default, remove the secret key fallback, add secure cookie and HTTPS settings, rate-limit login attempts, and restrict `.env` permissions ([settings.py](https://github.com/achlys75/tomb/blob/49d45d17ac0773edc069cb52ae3eed22a9369a29/tomb/settings.py)).
+- Disable `DEBUG` by default, remove the secret key fallback, add secure cookie and HTTPS settings, and restrict `.env` permissions ([settings.py](https://github.com/achlys75/tomb/blob/49d45d17ac0773edc069cb52ae3eed22a9369a29/tomb/settings.py)).
 - Save media and detail data transactionally. Add constraints for root genres, item cycles, and loan periods. Secure the duplicate merge in migration `0006` for new installations ([models.py](https://github.com/achlys75/tomb/blob/49d45d17ac0773edc069cb52ae3eed22a9369a29/catalog/models.py)).
 - Repair `venv` paths, stash behavior, `pg_dump`, the Gunicorn stop, and controlled dependency updates in installation and update scripts ([update.sh](https://github.com/achlys75/tomb/blob/49d45d17ac0773edc069cb52ae3eed22a9369a29/scripts/update.sh)).
 
-Acceptance: Update and backup restore succeed on a PostgreSQL test system. Invalid input causes neither data loss nor a server error.
+Version 0.1.3 bundles the critical hotfixes: preserve genre selections during media edits and type changes, control genre deletion with `PROTECT`, prevent genre cycles in forms, the ORM, and PostgreSQL, restrict genre management to staff, make `reset_genres` atomic, preserve completed loan returns, use local return dates, and reject invalid filters. Installation, update, and restoration documentation is hardened at the same time.
+
+This hotfix release does not include custom root-genre mappings, fine-grained global genre permissions, external reference validation, seed translation protection, login rate limiting, recursive item editing, or the Django 6.1 upgrade.
+
+Acceptance: Update and backup restore succeed on a PostgreSQL test system. Automated tests and German and English browser round trips for media and genres pass. Invalid input causes neither data loss nor a server error.
 
 ## 0.2.0: Permissions, current Django, and quality assurance
 
 - Introduce permissions for global genres: view, create, change, and delete. Deletion shows the impact on child genres and media assignments beforehand.
-- Upgrade to the current stable Django 6.1.x release and introduce a lock file.
+- Allow custom root genres to be assigned to media types and validate allowed genre assignments on the server.
+- Validate external sources, IDs, and URL schemes, preserve individual genre translations during seeding, and rate-limit failed login attempts.
+- Render items recursively with direct edit and delete controls.
+- Upgrade to the current stable Django 6.1.x release and introduce a lock file. Replace the deprecated `CheckConstraint` argument `check` with `condition`.
 - Build automated PostgreSQL tests for migrations, fresh installation, upgrades, forms, loans, permissions, ownership separation, and transactions.
 - Add browser tests for the genre filter, login, media forms, and recursive items.
 - Set up CI for every pull request and version JavaScript dependencies while serving them locally where possible ([base.html](https://github.com/achlys75/tomb/blob/49d45d17ac0773edc069cb52ae3eed22a9369a29/templates/base.html)).

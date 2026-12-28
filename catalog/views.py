@@ -1,8 +1,10 @@
 import subprocess
+from functools import wraps
 
 from django.conf import settings as django_settings
-from django.core.exceptions import ValidationError
+from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
+from django.db.models.deletion import ProtectedError
 from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib.auth.decorators import login_required
 from django.contrib import messages
@@ -163,9 +165,13 @@ def media_list(request):
         media_type = ''
 
     genre = request.GET.get('genre', '')
-    if genre and genre.isdigit():
+    try:
+        genre_id = int(genre) if genre else None
+    except (TypeError, ValueError):
+        genre_id = None
+    if genre_id is not None and 0 < genre_id <= 9223372036854775807:
         # Hauptgenre schliesst alle Untergenres ein
-        genre_ids = _get_genre_descendant_ids(int(genre))
+        genre_ids = _get_genre_descendant_ids(genre_id)
         media_items = media_items.filter(genres__id__in=genre_ids).distinct()
     else:
         genre = ''
@@ -288,6 +294,16 @@ def media_delete(request, pk):
 
 # === Genre-Verwaltung ===
 
+def staff_required(view_func):
+    """Erlaubt Zugriff nur für Staff; Nicht-Staff erhalten HTTP 403."""
+    @wraps(view_func)
+    def wrapped(request, *args, **kwargs):
+        if not request.user.is_staff:
+            raise PermissionDenied
+        return view_func(request, *args, **kwargs)
+    return wrapped
+
+
 @login_required
 def genre_list(request):
     """Alle Genres als ausklappbaren Baum auflisten"""
@@ -297,6 +313,7 @@ def genre_list(request):
 
 
 @login_required
+@staff_required
 def genre_create(request):
     """Genre nach Kategorieauswahl anlegen"""
     if request.method == 'POST':
@@ -315,14 +332,37 @@ def genre_create(request):
 
 
 @login_required
+@staff_required
 def genre_delete(request, pk):
     """Genre löschen"""
     genre = get_object_or_404(Genre, pk=pk)
+    context = {
+        'genre': genre,
+        'subgenre_count': genre.subgenres.count(),
+        'media_count': genre.media.count(),
+    }
     if request.method == 'POST':
-        genre.delete()
+        if genre.subgenres.exists():
+            messages.error(request, _(
+                'Genres with subgenres cannot be deleted. '
+                'Move or delete the subgenres first.'
+            ))
+            return render(
+                request, 'catalog/genre_confirm_delete.html', context, status=409,
+            )
+        try:
+            genre.delete()
+        except ProtectedError:
+            messages.error(request, _(
+                'Genres with subgenres cannot be deleted. '
+                'Move or delete the subgenres first.'
+            ))
+            return render(
+                request, 'catalog/genre_confirm_delete.html', context, status=409,
+            )
         messages.success(request, _('Genre deleted.'))
         return redirect('catalog:genre_list')
-    return render(request, 'catalog/genre_confirm_delete.html', {'genre': genre})
+    return render(request, 'catalog/genre_confirm_delete.html', context)
 
 
 # === Items ===
@@ -443,7 +483,10 @@ def loan_return(request, pk, loan_pk):
     loan = get_object_or_404(MediaLoan, pk=loan_pk, media=media)
 
     if request.method == 'POST':
-        loan.return_date = timezone.now().date()
+        if loan.return_date is not None or loan.status == 'returned':
+            messages.info(request, _('This loan has already been returned.'))
+            return redirect('catalog:detail', pk=media.pk)
+        loan.return_date = timezone.localdate()
         loan.status = 'returned'
         try:
             loan.save()

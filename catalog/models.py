@@ -56,7 +56,7 @@ class Genre(models.Model):
     """Gattung/Genre (Many-to-Many zu Media)"""
     name = models.CharField(max_length=100, verbose_name=_('Name'))
     parent = models.ForeignKey('self', null=True, blank=True,
-                               on_delete=models.SET_NULL,
+                               on_delete=models.PROTECT,
                                related_name='subgenres',
                                verbose_name=_('Parent genre'))
 
@@ -70,6 +70,13 @@ class Genre(models.Model):
                 fields=['name'],
                 condition=models.Q(parent__isnull=True),
                 name='unique_root_genre_name',
+            ),
+            models.CheckConstraint(
+                check=(
+                    models.Q(parent__isnull=True)
+                    | ~models.Q(parent=models.F('id'))
+                ),
+                name='genre_parent_not_self',
             ),
         ]
 
@@ -86,6 +93,31 @@ class Genre(models.Model):
                 raise ValidationError({
                     'name': _('A root genre with this name already exists.'),
                 })
+
+        if self.parent_id is None:
+            return
+        if self.pk is not None and self.parent_id == self.pk:
+            raise ValidationError({
+                'parent': _('A genre cannot be its own parent.'),
+            })
+
+        visited = {self.pk} if self.pk is not None else set()
+        parent_id = self.parent_id
+        while parent_id is not None:
+            if parent_id in visited:
+                raise ValidationError({
+                    'parent': _('The genre hierarchy must not contain cycles.'),
+                })
+            visited.add(parent_id)
+            parent = Genre.objects.filter(pk=parent_id).first()
+            if parent is None:
+                return
+            parent_id = parent.parent_id
+
+    def save(self, *args, **kwargs):
+        # ModelForm validation alone can be bypassed by direct ORM calls.
+        self.clean()
+        super().save(*args, **kwargs)
 
     def display_name(self):
         """Return the database translation, then the curated gettext fallback."""
@@ -107,9 +139,19 @@ class Genre(models.Model):
     display_name.short_description = _('Name')
 
     def __str__(self):
-        if self.parent:
-            return f"{self.parent} → {self.display_name()}"
-        return self.display_name()
+        # Existing cyclic data must not break admin pages before migration 0009
+        # has been applied. Walk iteratively and stop at a repeated genre.
+        names = [self.display_name()]
+        visited = {self.pk} if self.pk is not None else set()
+        parent = self.parent
+        while parent is not None:
+            if parent.pk in visited:
+                names.append(gettext('Cycle detected'))
+                break
+            visited.add(parent.pk)
+            names.append(parent.display_name())
+            parent = parent.parent
+        return ' → '.join(reversed(names))
 
 
 class GenreTranslation(models.Model):
