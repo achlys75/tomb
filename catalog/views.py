@@ -1,11 +1,12 @@
 import subprocess
+from functools import wraps
 
 from django.conf import settings as django_settings
-from django.core.exceptions import ValidationError
+from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
 from django.db.models.deletion import ProtectedError
 from django.shortcuts import render, redirect, get_object_or_404
-from django.contrib.auth.decorators import login_required, user_passes_test
+from django.contrib.auth.decorators import login_required
 from django.contrib import messages
 from django.utils.translation import gettext as _
 from .models import (Media, MediaType, MediaItem, Genre, RPCDetail, BookDetail,
@@ -293,10 +294,14 @@ def media_delete(request, pk):
 
 # === Genre-Verwaltung ===
 
-staff_required = user_passes_test(
-    lambda user: user.is_staff,
-    raise_exception=True,
-)
+def staff_required(view_func):
+    """Erlaubt Zugriff nur für Staff; Nicht-Staff erhalten HTTP 403."""
+    @wraps(view_func)
+    def wrapped(request, *args, **kwargs):
+        if not request.user.is_staff:
+            raise PermissionDenied
+        return view_func(request, *args, **kwargs)
+    return wrapped
 
 
 @login_required
