@@ -1,202 +1,236 @@
 #!/bin/bash
-# TOMB Update-Skript für Uberspace
-# Usage: ./scripts/update.sh
-# Liest Konfiguration aus ~/.tomb.conf (erstellt von install.sh)
+# Kontrolliertes TOMB-Update für Uberspace
+# Optionale Umgebung: TARGET_BRANCH=main, TARGET_TAG=vX.Y.Z
 
-set -eo pipefail
+set -euo pipefail
+umask 077
 
-# Konfiguration laden
-CONFIG_FILE="$HOME/.tomb.conf"
-if [ ! -f "$CONFIG_FILE" ]; then
-    echo "FEHLER: Konfiguration nicht gefunden: $CONFIG_FILE"
-    echo "Bitte zuerst ./scripts/install.sh ausführen."
+BACKUP_FILE=''
+
+fail() {
+    printf 'ABBRUCH: %s\n' "$*" >&2
+    if [ -n "$BACKUP_FILE" ]; then
+        printf 'Backup: %s\n' "$BACKUP_FILE" >&2
+    fi
+    trap - ERR
     exit 1
-fi
+}
 
+on_error() {
+    status=$?
+    printf 'ABBRUCH in Zeile %s (Status %s).\n' "$1" "$status" >&2
+    if [ -n "$BACKUP_FILE" ]; then
+        printf 'Backup: %s\n' "$BACKUP_FILE" >&2
+    fi
+    trap - ERR
+    exit "$status"
+}
+trap 'on_error "$LINENO"' ERR
+
+CONFIG_FILE="$HOME/.tomb.conf"
+[ -f "$CONFIG_FILE" ] || fail "Konfiguration nicht gefunden: $CONFIG_FILE"
 source "$CONFIG_FILE"
 
-RED='\033[0;31m'
-GREEN='\033[0;32m'
-YELLOW='\033[1;33m'
-BLUE='\033[0;34m'
-NC='\033[0m'
-
-log_info() { echo -e "${GREEN}[INFO]${NC} $1"; }
-log_warn() { echo -e "${YELLOW}[WARN]${NC} $1"; }
-log_error() { echo -e "${RED}[ERROR]${NC} $1"; }
-log_step() { echo -e "${BLUE}[STEP]${NC} $1"; }
+APP_DIR="${APP_DIR:-$HOME/tomb}"
+TARGET_BRANCH="${TARGET_BRANCH:-${GIT_BRANCH:-main}}"
+TARGET_TAG="${TARGET_TAG:-}"
+PORT="${PORT:-8001}"
+BACKUP_DIR="${BACKUP_DIR:-$HOME/backups/tomb}"
+PID_FILE="${PID_FILE:-$APP_DIR/gunicorn.pid}"
+SUPERVISORD_PROGRAM="${SUPERVISORD_PROGRAM:-}"
 
 cd "$APP_DIR"
 
-# Virtual Environment aktivieren falls vorhanden
-if [ -f "$APP_DIR/.venv/bin/activate" ]; then
+if [ -n "${VENV_DIR:-}" ] && [ -f "$VENV_DIR/bin/activate" ]; then
+    source "$VENV_DIR/bin/activate"
+elif [ -f "$APP_DIR/venv/bin/activate" ]; then
+    source "$APP_DIR/venv/bin/activate"
+elif [ -f "$APP_DIR/.venv/bin/activate" ]; then
     source "$APP_DIR/.venv/bin/activate"
-    log_info "venv aktiviert: $APP_DIR/.venv"
 elif [ -f "$HOME/.venv/tomb/bin/activate" ]; then
     source "$HOME/.venv/tomb/bin/activate"
-    log_info "venv aktiviert: $HOME/.venv/tomb"
+else
+    fail 'Keine virtuelle Umgebung gefunden. Update vor dem Pull abgebrochen.'
 fi
 
-# 0. Versionsprüfung
-echo "=== Schritt 0/8: Versionsprüfung ==="
-log_info "Prüfe auf Updates auf GitHub..."
+check_gunicorn_pid() {
+    local check_pid="$1"
+    local process_args
+    case "$check_pid" in
+        ''|*[!0-9]*) fail "Ungültige PID in $PID_FILE." ;;
+    esac
+    kill -0 "$check_pid" 2>/dev/null || fail "Gunicorn-Master $check_pid läuft nicht. Neustartverfahren prüfen."
+    process_args=$(ps -p "$check_pid" -o args= 2>/dev/null || true)
+    case "$process_args" in
+        *gunicorn*tomb.wsgi*) ;;
+        *) fail "PID $check_pid gehört nicht zu einem erkennbaren TOMB-Gunicorn-Master." ;;
+    esac
+}
 
-git fetch origin 2>/dev/null
+printf '== Git und Prozess vor dem Update ==\n'
+branch=$(git branch --show-current)
+printf 'Branch: %s\n' "$branch"
+[ "$branch" = "$TARGET_BRANCH" ] || fail "Erwartet wird Branch $TARGET_BRANCH."
+[ -z "$(git status --porcelain)" ] || fail 'Arbeitsbaum ist nicht sauber. Keine automatische Stash-Operation.'
 
-LOCAL_HEAD=$(git rev-parse HEAD)
-REMOTE_HEAD=$(git rev-parse origin/main)
-LOCAL_VERSION=$(git describe --tags --abbrev=0 2>/dev/null || echo "none")
-REMOTE_VERSION=$(git describe --tags origin/main --abbrev=0 2>/dev/null || echo "none")
-
-echo "  Lokal:  $LOCAL_VERSION ($LOCAL_HEAD)"
-echo "  Remote: $REMOTE_VERSION ($REMOTE_HEAD)"
-
-UP_TO_DATE=0
-if [ "$LOCAL_HEAD" = "$REMOTE_HEAD" ]; then
-    log_info "Code already up to date. Pruefe trotzdem Migrationen."
-    UP_TO_DATE=1
+if [ -n "$SUPERVISORD_PROGRAM" ]; then
+    supervisorctl status "$SUPERVISORD_PROGRAM" || fail "supervisord-Programm nicht erreichbar: $SUPERVISORD_PROGRAM"
+else
+    [ -f "$PID_FILE" ] || fail "PID-Datei fehlt: $PID_FILE"
+    pid=$(cat "$PID_FILE")
+    check_gunicorn_pid "$pid"
 fi
 
-if [ "$UP_TO_DATE" = "0" ]; then
-echo ""
-log_step "Neue Commits:"
-git log --oneline -10 "$LOCAL_HEAD..$REMOTE_HEAD"
-COMMITS_BEHIND=$(git rev-list --count "$LOCAL_HEAD..$REMOTE_HEAD")
-echo "  ($COMMITS_BEHIND Commits hinter origin/main)"
-echo ""
+git fetch origin --tags || fail 'Git Fetch fehlgeschlagen.'
+OLD_HEAD=$(git rev-parse HEAD)
+REMOTE_HEAD=$(git rev-parse "origin/$TARGET_BRANCH")
+printf 'Lokal:  %s\nRemote: %s\n' "$OLD_HEAD" "$REMOTE_HEAD"
 
-read -p "Update durchführen? (Y/n) " -n 1 -r
-echo
-if [[ $REPLY =~ ^[Nn]$ ]]; then
-    log_info "Abgebrochen."
-    exit 0
-fi
-fi
-
-# 1. Backup
-echo ""
-echo "=== Schritt 1/8: Datenbank-Backup ==="
+printf '== Datenbank-Backup ==\n'
 mkdir -p "$BACKUP_DIR"
-BACKUP_FILE="$BACKUP_DIR/tomb_$(date +%Y%m%d_%H%M%S).sql.gz"
-log_info "Erstelle Backup: $BACKUP_FILE"
-if pg_dump --schema=public --clean --if-exists "$DB_NAME" | gzip > "$BACKUP_FILE"; then
-    log_info "Backup erfolgreich"
-else
-    log_error "Backup fehlgeschlagen! Abbruch."
+BACKUP_FILE="$BACKUP_DIR/tomb_$(date +%Y%m%d_%H%M%S)_$$.sql.gz"
+# Django liest .env selbst. So werden dieselben DB-Parameter wie in der
+# Anwendung verwendet, ohne .env als Shell-Code auszuführen oder Secrets auszugeben.
+if ! python - "$BACKUP_FILE" <<'PY'
+import gzip
+import os
+import subprocess
+import sys
+from collections import deque
+
+os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'tomb.settings')
+import django
+django.setup()
+from django.db import connection
+
+settings = connection.settings_dict
+if connection.vendor != 'postgresql':
+    raise RuntimeError('Das Backup erfordert PostgreSQL.')
+name = settings.get('NAME')
+if not name:
+    raise RuntimeError('DB_NAME fehlt.')
+command = [
+    'pg_dump',
+    '--dbname', name,
+    '--host', settings.get('HOST') or 'localhost',
+    '--port', str(settings.get('PORT') or '5432'),
+    '--schema', 'public',
+    '--clean',
+    '--if-exists',
+    '--no-owner',
+    '--no-privileges',
+    # PostGIS workaround from the Uberspace 8 backup documentation:
+    # https://u8manual.uberspace.de/database_postgresql/
+    '--exclude-table', 'public.spatial_ref_sys',
+    '--exclude-schema', 'tiger',
+    '--exclude-schema', 'tiger_data',
+    '--exclude-schema', 'topology',
+    '--exclude-extension', 'postgis',
+    '--exclude-extension', 'postgis_topology',
+    '--exclude-extension', 'postgis_tiger_geocoder',
+    '--exclude-extension', 'fuzzystrmatch',
+]
+if settings.get('USER'):
+    command.extend(['--username', settings['USER']])
+environment = os.environ.copy()
+if settings.get('PASSWORD'):
+    environment['PGPASSWORD'] = settings['PASSWORD']
+try:
+    with gzip.open(sys.argv[1], 'wb') as backup:
+        result = subprocess.run(command, stdout=backup, env=environment)
+    if result.returncode != 0:
+        raise RuntimeError(f'pg_dump endete mit Status {result.returncode}.')
+    with gzip.open(sys.argv[1], 'rt', encoding='utf-8', errors='replace') as dump:
+        trailer = deque(dump, maxlen=30)
+    if not any('PostgreSQL database dump complete' in line for line in trailer):
+        raise RuntimeError('Der Dump hat keine vollständige Endmarkierung.')
+except Exception:
+    try:
+        os.remove(sys.argv[1])
+    except FileNotFoundError:
+        pass
+    raise
+PY
+then
     rm -f "$BACKUP_FILE"
-    exit 1
+    BACKUP_FILE=''
+    fail 'Backup fehlgeschlagen.'
 fi
-
-# 2. Git Status
-echo ""
-echo "=== Schritt 2/8: Git Status ==="
-STASHED=0
-if [ -n "$(git status --porcelain)" ]; then
-    log_warn "Uncommitted Änderungen:"
-    git status --short
-    read -p "Trotzdem fortfahren? (y/N) " -n 1 -r
-    echo
-    if [[ ! $REPLY =~ ^[Yy]$ ]]; then
-        log_error "Abgebrochen."
-        exit 1
-    fi
-    log_info "Stashe lokale Änderungen..."
-    git stash
-    STASHED=1
+if ! gzip -t "$BACKUP_FILE" || [ ! -s "$BACKUP_FILE" ] || [ "$(gzip -dc "$BACKUP_FILE" | wc -c)" -eq 0 ]; then
+    rm -f "$BACKUP_FILE"
+    BACKUP_FILE=''
+    fail 'Backup ist nicht lesbar oder leer. Die Datei wurde entfernt.'
 fi
+printf 'Backup OK: %s\n' "$BACKUP_FILE"
 
-# 3. Git Pull
-echo ""
-echo "=== Schritt 3/8: Git Pull ==="
-if [ "$UP_TO_DATE" = "0" ]; then
-log_info "Hole neueste Änderungen..."
-if ! git pull; then
-    log_error "Git Pull fehlgeschlagen!"
-    [ "$STASHED" = "1" ] && git stash pop
-    log_info "Rollback: gunzip -c $BACKUP_FILE | psql $DB_NAME"
-    exit 1
+if [ "$OLD_HEAD" != "$REMOTE_HEAD" ]; then
+    git pull --ff-only origin "$TARGET_BRANCH" || fail 'Fast-Forward-Pull fehlgeschlagen.'
 fi
+[ "$(git rev-parse HEAD)" = "$(git rev-parse "origin/$TARGET_BRANCH")" ] || fail 'HEAD und origin sind nicht identisch.'
+if [ -n "$TARGET_TAG" ]; then
+    [ "$(git describe --tags --exact-match HEAD 2>/dev/null || true)" = "$TARGET_TAG" ] || fail "HEAD ist nicht exakt Tag $TARGET_TAG."
 fi
+[ -z "$(git status --porcelain)" ] || fail 'Nach dem Pull gibt es lokale Git-Änderungen.'
 
-NEW_VERSION=$(git describe --tags --abbrev=0 2>/dev/null || echo "none")
-log_info "Jetzt auf Version: $NEW_VERSION"
-
-# Stash zurückholen
-if [ "$STASHED" = "1" ]; then
-    log_info "Hole gestashte Änderungen zurück..."
-    git stash pop || log_warn "stash pop hatte Konflikte - bitte manuell prüfen"
-fi
-
-# 4. Requirements
-echo ""
-echo "=== Schritt 4/8: Requirements ==="
-if [ -f "$APP_DIR/requirements.txt" ]; then
-    log_info "Installiere Requirements..."
-    pip install -q -r "$APP_DIR/requirements.txt"
-    log_info "Requirements aktuell"
-fi
-
-# 5. Migrationen und Übersetzungen
-echo ""
-echo "=== Schritt 5/8: Migrationen und Übersetzungen ==="
-PENDING=$(python manage.py showmigrations --plan 2>/dev/null | grep -c '^\[ \]' || true)
-if [ "$PENDING" -gt 0 ] 2>/dev/null; then
-    log_warn "$PENDING ausstehende Migrationen"
-    if ! python manage.py migrate; then
-        log_error "Migration fehlgeschlagen!"
-        log_warn "Rollback: gunzip -c $BACKUP_FILE | psql $DB_NAME"
-        exit 1
-    fi
-    log_info "Migrationen erfolgreich"
+if ! git diff --quiet "$OLD_HEAD" HEAD -- requirements.txt; then
+    printf '== Requirements haben sich geändert ==\n'
+    python -m pip install -r "$APP_DIR/requirements.txt" || fail 'Requirement-Installation fehlgeschlagen.'
 else
-    log_info "Keine neuen Migrationen"
+    printf 'Requirements unverändert, keine Paketinstallation.\n'
 fi
 
-if ! python manage.py compilemessages; then
-    log_error "Übersetzungen konnten nicht kompiliert werden!"
-    log_warn "Rollback: gunzip -c $BACKUP_FILE | psql $DB_NAME"
-    exit 1
+printf '== Umgebung und Integrität vor der Migration ==\n'
+if ! python - <<'PY'
+import os
+os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'tomb.settings')
+import django
+django.setup()
+from django.conf import settings
+from django.db import connection
+database = connection.settings_dict
+print('DEBUG:', settings.DEBUG)
+print('DB:', connection.vendor, database.get('HOST'), database.get('PORT'), database.get('NAME'))
+if settings.DEBUG is not False:
+    raise RuntimeError('DEBUG muss False sein.')
+if connection.vendor != 'postgresql':
+    raise RuntimeError('Die produktive Anwendung erfordert PostgreSQL.')
+PY
+then
+    fail 'Umgebungsprüfung fehlgeschlagen.'
 fi
-log_info "Übersetzungen kompiliert"
+python manage.py check || fail 'Django System Check fehlgeschlagen.'
+python manage.py makemigrations --check --dry-run || fail 'Modell und Migrationen sind nicht synchron.'
+python manage.py check_integrity || fail 'Integritätsbefunde. Keine Migration ausführen.'
 
-# 6. Static Files
-echo ""
-echo "=== Schritt 6/8: Static Files ==="
-python manage.py collectstatic --noinput -v 0
-log_info "Static Files aktualisiert"
+read -r -p 'Prechecks geprüft? Migration und Neustart jetzt ausführen? (yes/no) ' answer </dev/tty
+[ "$answer" = 'yes' ] || fail 'Vor der Migration abgebrochen.'
 
-# 7. Server Restart
-echo ""
-echo "=== Schritt 7/8: Server Restart ==="
-if [ -f "$PID_FILE" ]; then
-    log_info "Stoppe Gunicorn (PID: $(cat $PID_FILE))..."
-    kill -HUP $(cat "$PID_FILE") 2>/dev/null || true
-    sleep 2
-fi
+printf '== Migrationen und statische Dateien ==\n'
+python manage.py migrate || fail 'Migration fehlgeschlagen.'
+python manage.py migrate --check || fail 'Es bleiben ausstehende Migrationen.'
+python manage.py compilemessages || fail 'compilemessages fehlgeschlagen.'
+python manage.py collectstatic --noinput -v 0 || fail 'collectstatic fehlgeschlagen.'
 
-if lsof -i :$PORT -t >/dev/null 2>&1; then
-    log_warn "Port $PORT noch belegt, erzwinge Neustart..."
-    pkill -f "gunicorn tomb.wsgi" || true
-    sleep 2
-fi
-
-log_info "Starte Gunicorn auf Port $PORT..."
-gunicorn tomb.wsgi:application --bind 0.0.0.0:$PORT --daemon --pid "$PID_FILE"
-sleep 3
-
-# 8. Health Check
-echo ""
-echo "=== Schritt 8/8: Health Check ==="
-HTTP_CODE=$(curl -s -o /dev/null -w "%{http_code}" http://localhost:$PORT/ 2>/dev/null || echo "000")
-if echo "$HTTP_CODE" | grep -qE "200|301|302"; then
-    log_info "Server läuft (HTTP $HTTP_CODE)"
+printf '== Kontrollierter Neustart ==\n'
+if [ -n "$SUPERVISORD_PROGRAM" ]; then
+    supervisorctl restart "$SUPERVISORD_PROGRAM" || fail 'supervisord-Neustart fehlgeschlagen.'
 else
-    log_error "Server antwortet nicht (HTTP $HTTP_CODE)"
-    log_warn "Backup: $BACKUP_FILE"
-    exit 1
+    check_gunicorn_pid "$pid"
+    kill -HUP "$pid" || fail 'Gunicorn-Reload fehlgeschlagen.'
+    sleep 3
+    check_gunicorn_pid "$pid"
 fi
 
-echo ""
-echo -e "${GREEN}=== Update abgeschlossen ===${NC}"
-echo "Version: $NEW_VERSION"
-echo "Backup:  $BACKUP_FILE"
+http_code='000'
+for attempt in 1 2 3 4 5; do
+    http_code=$(curl --noproxy '*' -sS -o /dev/null -w '%{http_code}' "http://127.0.0.1:${PORT}/accounts/login/" || true)
+    [ "$http_code" = '200' ] && break
+    sleep 2
+done
+printf 'HTTP: %s\n' "$http_code"
+[ "$http_code" = '200' ] || fail 'Health Check fehlgeschlagen.'
+
+printf '== Abschluss ==\n'
+git describe --tags --exact-match HEAD 2>/dev/null || git rev-parse --short HEAD
+[ -z "$(git status --porcelain)" ] || fail 'Nach dem Update gibt es unerwartete Git-Änderungen.'
+printf 'Update abgeschlossen. Backup: %s\n' "$BACKUP_FILE"
