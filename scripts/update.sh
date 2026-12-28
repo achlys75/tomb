@@ -102,6 +102,7 @@ BACKUP_FILE="$BACKUP_DIR/tomb_$(date +%Y%m%d_%H%M%S)_$$.sql.gz"
 if ! python - "$BACKUP_FILE" <<'PY'
 import gzip
 import os
+import shutil
 import subprocess
 import sys
 from collections import deque
@@ -144,10 +145,22 @@ environment = os.environ.copy()
 if settings.get('PASSWORD'):
     environment['PGPASSWORD'] = settings['PASSWORD']
 try:
-    with gzip.open(sys.argv[1], 'wb') as backup:
-        result = subprocess.run(command, stdout=backup, env=environment)
-    if result.returncode != 0:
-        raise RuntimeError(f'pg_dump endete mit Status {result.returncode}.')
+    # subprocess wuerde bei stdout=backup den rohen Dateideskriptor
+    # beschreiben und die gzip-Kompression umgehen. Daher blockweise streamen.
+    process = subprocess.Popen(command, stdout=subprocess.PIPE, env=environment)
+    try:
+        with gzip.open(sys.argv[1], 'wb') as backup:
+            if process.stdout is None:
+                raise RuntimeError('pg_dump stdout ist nicht verfuegbar.')
+            with process.stdout:
+                shutil.copyfileobj(process.stdout, backup, length=1024 * 1024)
+        returncode = process.wait()
+    finally:
+        if process.poll() is None:
+            process.kill()
+            process.wait()
+    if returncode != 0:
+        raise RuntimeError(f'pg_dump endete mit Status {returncode}.')
     with gzip.open(sys.argv[1], 'rt', encoding='utf-8', errors='replace') as dump:
         trailer = deque(dump, maxlen=30)
     if not any('PostgreSQL database dump complete' in line for line in trailer):
