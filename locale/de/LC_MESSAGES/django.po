@@ -2377,3 +2377,43 @@ msgstr "Das übergeordnete Element muss zum selben Medium gehören."
 #: catalog/models.py
 msgid "Children of an item must belong to the same medium."
 msgstr "Untergeordnete Elemente müssen zum selben Medium gehören."
+
+#: catalog/models.py
+msgid "A genre cannot be its own parent."
+msgstr "Ein Genre kann nicht sein eigenes übergeordnetes Genre sein."
+
+#: catalog/models.py
+msgid "The genre hierarchy must not contain cycles."
+msgstr "Die Genre-Hierarchie darf keine Zyklen enthalten."
+
+#: catalog/views.py
+msgid "Genres with subgenres cannot be deleted. Move or delete the subgenres first."
+msgstr "Genres mit Untergenres können nicht gelöscht werden. Verschiebe oder lösche zuerst die Untergenres."
+
+#: catalog/management/commands/reset_genres.py
+msgid "Deletes ALL genres and rebuilds the curated list atomically. Media genre assignments are lost."
+msgstr "Löscht ALLE Genres und erstellt die kuratierte Liste atomar neu. Medien-Genre-Zuordnungen gehen verloren."
+
+#: catalog/management/commands/reset_genres.py
+msgid "The genre hierarchy contains a cycle. Resolve it with check_integrity before resetting genres."
+msgstr "Die Genre-Hierarchie enthält einen Zyklus. Behebe ihn mit check_integrity, bevor du die Genres zurücksetzt."
+
+#: templates/catalog/genre_confirm_delete.html
+msgid "This genre has one direct subgenre."
+msgid_plural "This genre has %(counter)s direct subgenres."
+msgstr[0] "Dieses Genre hat eine direkte Unterkategorie."
+msgstr[1] "Dieses Genre hat %(counter)s direkte Unterkategorien."
+
+#: templates/catalog/genre_confirm_delete.html
+msgid "Move or delete the subgenres first. No data has been changed."
+msgstr "Verschiebe oder lösche zuerst die Untergenres. Es wurden keine Daten geändert."
+
+#: templates/catalog/genre_confirm_delete.html
+msgid "Back to genres"
+msgstr "Zurück zu den Genres"
+
+#: templates/catalog/genre_confirm_delete.html
+msgid "The assignment to one medium is removed, the medium itself is kept."
+msgid_plural "The assignments to %(counter)s media entries are removed, the media themselves are kept."
+msgstr[0] "Die Zuordnung zu einem Medium wird entfernt, das Medium selbst bleibt erhalten."
+msgstr[1] "Die Zuordnungen zu %(counter)s Medien werden entfernt, die Medien selbst bleiben erhalten."

@@ -1,4 +1,6 @@
+from django import forms
 from django.contrib import admin
+from .genre_utils import get_genre_descendant_ids
 from .models import (Media, MediaItem, Genre, GenreTranslation, RPCDetail, BookDetail,
                      FilmDetail, SerieDetail, MusikDetail, BoardGameDetail, VideospielDetail,
                      MediaUsage, MediaLoan, ExternalReference)
@@ -9,8 +11,23 @@ class GenreTranslationInline(admin.TabularInline):
     extra = 1
 
 
+class GenreAdminForm(forms.ModelForm):
+    class Meta:
+        model = Genre
+        fields = '__all__'
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        if self.instance.pk:
+            excluded_ids = get_genre_descendant_ids(self.instance.pk)
+            self.fields['parent'].queryset = Genre.objects.exclude(
+                pk__in=excluded_ids,
+            )
+
+
 @admin.register(Genre)
 class GenreAdmin(admin.ModelAdmin):
+    form = GenreAdminForm
     list_display = ['display_name', 'parent']
     list_filter = ['parent']
     search_fields = ['name', 'translations__name']

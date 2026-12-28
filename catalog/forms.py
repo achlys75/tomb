@@ -5,7 +5,7 @@ from django.utils.translation import gettext_lazy as _lazy
 from .models import (Media, MediaItem, Genre, GenreTranslation, RPCDetail, BookDetail,
                      FilmDetail, SerieDetail, MusikDetail, BoardGameDetail, VideospielDetail,
                      MediaUsage, MediaLoan, UserSettings)
-from .genre_utils import get_genre_tree
+from .genre_utils import get_genre_descendant_ids, get_genre_tree
 
 
 class TOMBFormMixin:
@@ -135,12 +135,22 @@ class GenreForm(forms.ModelForm):
         if self.selected_category:
             collect(self.selected_category)
 
+        excluded_ids = set()
+        if self.instance.pk and not self.is_new_root:
+            excluded_ids = get_genre_descendant_ids(self.instance.pk)
+            options = [
+                (pk, label) for pk, label in options
+                if pk not in excluded_ids
+            ]
+
         self._parent_ids = {pk for pk, _label in options}
         if self.is_new_root:
             # The parent is ignored for a new root, even if a client posts one.
             parent_field.queryset = Genre.objects.all()
         else:
-            parent_field.queryset = Genre.objects.filter(pk__in=self._parent_ids)
+            parent_field.queryset = Genre.objects.filter(
+                pk__in=self._parent_ids,
+            ).exclude(pk__in=excluded_ids)
         parent_field.choices = [('', parent_field.empty_label)] + options
 
     def clean(self):

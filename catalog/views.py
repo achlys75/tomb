@@ -3,8 +3,9 @@ import subprocess
 from django.conf import settings as django_settings
 from django.core.exceptions import ValidationError
 from django.db import transaction
+from django.db.models.deletion import ProtectedError
 from django.shortcuts import render, redirect, get_object_or_404
-from django.contrib.auth.decorators import login_required
+from django.contrib.auth.decorators import login_required, user_passes_test
 from django.contrib import messages
 from django.utils.translation import gettext as _
 from .models import (Media, MediaType, MediaItem, Genre, RPCDetail, BookDetail,
@@ -288,6 +289,12 @@ def media_delete(request, pk):
 
 # === Genre-Verwaltung ===
 
+staff_required = user_passes_test(
+    lambda user: user.is_staff,
+    raise_exception=True,
+)
+
+
 @login_required
 def genre_list(request):
     """Alle Genres als ausklappbaren Baum auflisten"""
@@ -297,6 +304,7 @@ def genre_list(request):
 
 
 @login_required
+@staff_required
 def genre_create(request):
     """Genre nach Kategorieauswahl anlegen"""
     if request.method == 'POST':
@@ -315,14 +323,37 @@ def genre_create(request):
 
 
 @login_required
+@staff_required
 def genre_delete(request, pk):
     """Genre löschen"""
     genre = get_object_or_404(Genre, pk=pk)
+    context = {
+        'genre': genre,
+        'subgenre_count': genre.subgenres.count(),
+        'media_count': genre.media.count(),
+    }
     if request.method == 'POST':
-        genre.delete()
+        if genre.subgenres.exists():
+            messages.error(request, _(
+                'Genres with subgenres cannot be deleted. '
+                'Move or delete the subgenres first.'
+            ))
+            return render(
+                request, 'catalog/genre_confirm_delete.html', context, status=409,
+            )
+        try:
+            genre.delete()
+        except ProtectedError:
+            messages.error(request, _(
+                'Genres with subgenres cannot be deleted. '
+                'Move or delete the subgenres first.'
+            ))
+            return render(
+                request, 'catalog/genre_confirm_delete.html', context, status=409,
+            )
         messages.success(request, _('Genre deleted.'))
         return redirect('catalog:genre_list')
-    return render(request, 'catalog/genre_confirm_delete.html', {'genre': genre})
+    return render(request, 'catalog/genre_confirm_delete.html', context)
 
 
 # === Items ===
