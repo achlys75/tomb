@@ -2363,6 +2363,14 @@ msgid "The return date must not be before the loan date."
 msgstr "Das tatsächliche Rückgabedatum darf nicht vor dem Ausleihdatum liegen."
 
 #: catalog/models.py
+msgid "Returned loans must have a return date."
+msgstr "Zurückgegebene Ausleihen müssen ein Rückgabedatum haben."
+
+#: catalog/models.py
+msgid "Active loans cannot have a return date."
+msgstr "Aktive Ausleihen dürfen kein Rückgabedatum haben."
+
+#: catalog/models.py
 msgid "An item cannot be its own parent."
 msgstr "Ein Element kann nicht sein eigenes übergeordnetes Element sein."
 

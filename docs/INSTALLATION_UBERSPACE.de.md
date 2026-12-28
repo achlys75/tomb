@@ -14,8 +14,10 @@ English version: [INSTALLATION_UBERSPACE.md](INSTALLATION_UBERSPACE.md)
 
 Das Skript ist für ein neues, leeres App-Verzeichnis gedacht. Es klont das
 Repository, erstellt `venv` im App-Verzeichnis, schreibt `~/.tomb.conf` und
-eine neue `.env` mit `DEBUG=False` und einem zufälligen Secret Key. Es löscht
-keine vorhandene Installation und konfiguriert keinen supervisord-Service.
+eine neue `.env` mit `DEBUG=False` und einem zufälligen Secret Key. Für den
+Standarddienst `tomb.service` legt es eine systemd-Benutzerdienstdatei an.
+Vorhandene Installationen und Dienstdateien überschreibt es nicht. Der Dienst
+wird erst nach den ausgegebenen Initialisierungsschritten aktiviert.
 
 Zuerst die PostgreSQL-Datenbank nach den Uberspace-Anleitungen anlegen. Danach:
 
@@ -46,6 +48,7 @@ cd ~/tomb
 python3.14 -m venv venv
 source venv/bin/activate
 python -m pip install -r requirements.txt
+python -m pip check
 ```
 
 ### 2. PostgreSQL-Datenbank
@@ -110,14 +113,18 @@ DB_PORT="5432"
 PORT="8001"
 PID_FILE="$HOME/tomb/gunicorn.pid"
 BACKUP_DIR="$HOME/backups/tomb"
+SYSTEMD_SERVICE="tomb.service"
 SUPERVISORD_PROGRAM=""
 EOF
 chmod 600 "$HOME/.tomb.conf"
 ```
 
-`DB_PASSWORD` gehört weiterhin nur in `.env`. Bei supervisord den tatsächlichen
-Programmnamen eintragen und `PID_FILE` kann entfallen. Die Rechte der Datei
-mit `chmod 600 ~/.tomb.conf` einschränken.
+`DB_PASSWORD` gehört weiterhin nur in `.env`. Für Uberspace 8 den tatsächlichen
+Namen des systemd-Benutzerdienstes in `SYSTEMD_SERVICE` eintragen. Für eine
+manuelle PID-Installation beide Dienstnamen leer lassen. Nur für alte
+supervisord-Installationen `SUPERVISORD_PROGRAM` setzen und `SYSTEMD_SERVICE`
+leer lassen. Niemals beide Dienstnamen gleichzeitig setzen. Die Rechte der
+Datei mit `chmod 600 ~/.tomb.conf` einschränken.
 
 ### 5. Datenbank und statische Dateien initialisieren
 
@@ -139,7 +146,27 @@ Backup und ausdrücklicher Bestätigung verwendet werden.
 
 ### 6. Gunicorn starten
 
-Für eine manuelle Installation mit PID-Datei:
+Nach den Initialisierungsschritten den vom Installationsskript vorbereiteten
+systemd-Benutzerdienst laden und starten:
+
+```bash
+systemctl --user daemon-reload
+systemctl --user enable --now tomb.service
+systemctl --user status tomb.service
+```
+
+Bei einer manuellen Installation ohne bereits erzeugte Dienstdatei den Dienst
+stattdessen nach der Uberspace-Anleitung anlegen. Dieser Befehl startet und
+aktiviert ihn ebenfalls:
+
+```bash
+uberspace service add tomb \
+  "$HOME/tomb/venv/bin/gunicorn tomb.wsgi:application --bind 0.0.0.0:8001 --workers 2" \
+  --workdir "$HOME/tomb" \
+  --directive Restart=always --directive RestartSec=5
+```
+
+Für eine Installation ohne systemd stattdessen Gunicorn mit PID-Datei starten:
 
 ```bash
 cd ~/tomb
@@ -147,104 +174,163 @@ source venv/bin/activate
 gunicorn tomb.wsgi:application --bind 0.0.0.0:8001 --daemon --pid "$HOME/tomb/gunicorn.pid"
 ```
 
-Alternativ einen vorhandenen supervisord-Service verwenden. Das Installationsskript
-erzeugt keine supervisord-Konfiguration.
+Uberspace 8 verwendet systemd-Benutzerdienste, nicht supervisord. Alte
+supervisord-Konfigurationen werden nur noch vom Update-Skript als Altfall
+unterstützt.
 
 ### 7. Web-Backend konfigurieren und prüfen
 
 ```bash
 uberspace web backend add deinedomain.uberspace.de/ port 8001
 uberspace web backend list
-curl --noproxy '*' -i http://127.0.0.1:8001/accounts/login/
+curl --noproxy '*' -i http://127.0.0.1:8001/readiness/
 ```
 
-Erwartet wird HTTP 200. Danach https://deinedomain.uberspace.de im Browser öffnen.
+Erwartet werden HTTP 200 und `{"status": "ok"}`. Der Endpunkt führt `SELECT 1`
+auf der konfigurierten Datenbank aus und meldet einen Datenbankausfall mit
+HTTP 503. Er ist von der HTTPS-Weiterleitung ausgenommen, damit der lokale
+Check auch mit `SECURE_SSL_REDIRECT=True` funktioniert. Danach
+https://deinedomain.uberspace.de im Browser öffnen.
 
 ## Updates
 
-Ab Version 0.1.3:
+Für ein stabiles Release den annotierten Tag ausdrücklich angeben:
 
 ```bash
 cd ~/tomb
-bash scripts/update.sh
+TARGET_TAG=v0.1.4 bash scripts/update.sh
 ```
 
-Für ein bestimmtes Release kann der erwartete Tag zusätzlich geprüft werden:
-
-```bash
-TARGET_TAG=v0.1.3 bash ~/tomb/scripts/update.sh
-```
-
-Beim ersten Update auf 0.1.3 das neue Skript direkt aus dem Release herunterladen,
+Beim ersten Update auf 0.1.4 das neue Skript direkt aus dem Release herunterladen,
 damit nicht das alte Update-Verfahren verwendet wird:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/achlys75/tomb/v0.1.3/scripts/update.sh -o /tmp/tomb-update.sh
-TARGET_TAG=v0.1.3 bash /tmp/tomb-update.sh
+curl -fsSL https://raw.githubusercontent.com/achlys75/tomb/v0.1.4/scripts/update.sh -o /tmp/tomb-update.sh
+TARGET_TAG=v0.1.4 bash /tmp/tomb-update.sh
 ```
 
-Für das Backup wird `pg_dump` mit der Option `--exclude-extension` benötigt.
-Diese Option ist ab PostgreSQL 17 verfügbar. Auf Uberspace 8 die vom Manual
-bereitgestellte Version verwenden; das Manual nennt derzeit PostgreSQL 18.
-Das Skript prüft die Option vor dem Git Fetch und bricht mit einer verständlichen
-Meldung ab, wenn sie fehlt. Die installierte Version zeigt `pg_dump --version`.
+Ohne `TARGET_TAG` ist der aktuelle Head von `origin/$GIT_BRANCH` das Ziel. Für
+produktive Releases wird die Tag-Angabe empfohlen. Ist der Branch nach dem Tag
+weiter fortgeschritten, bleibt mit `TARGET_TAG` trotzdem genau der aufgelöste
+Tag-Commit das Ziel.
+
+Für das Backup wird `pg_dump` mit `--exclude-extension` und
+`--single-transaction` benötigt. Die Extension-Option ist ab PostgreSQL 17
+verfügbar. Auf Uberspace 8 die vom Manual bereitgestellte Version verwenden;
+das Manual nennt derzeit PostgreSQL 18. Das Skript prüft beide Optionen vor dem
+Git Fetch. Die installierte Version zeigt `pg_dump --version`.
 
 Das Skript führt folgende kontrollierte Schritte aus:
 
 1. Branch, sauberer Arbeitsbaum, venv, Anwendungsprozess und `pg_dump`-Fähigkeit
-   prüfen.
-2. Änderungen von Git holen, ohne lokale Änderungen zu stashen.
-3. Das öffentliche Datenbankschema mit allen konfigurierten Verbindungsparametern
-   nach `~/backups/tomb/` sichern und gzip-Integrität, Inhalt und Dump-Endmarkierung prüfen.
-4. Ausschließlich einen Fast-Forward-Pull ausführen und optional den exakten Tag prüfen.
-5. Requirements nur bei Änderungen installieren.
-6. `DEBUG=False`, PostgreSQL, Django-Checks, Migrationskonsistenz und Datenintegrität
-   vor der Migration prüfen.
-7. Erst nach ausdrücklicher Eingabe von `yes` migrieren, Übersetzungen und statische
-   Dateien erzeugen und den eingetragenen supervisord-Service oder genau die PID aus
-   `PID_FILE` neu laden.
-8. Den lokalen Login-Endpunkt prüfen. Es gibt kein `pkill` und keinen automatischen Rollback.
+   prüfen. `flock` verhindert ein zweites gleichzeitiges Update.
+2. Mit `git fetch` Remote-Referenzen und Tags aktualisieren. Einen angegebenen
+   annotierten Tag vor allen weiteren Änderungen auf einen Commit auflösen und
+   seine Zugehörigkeit zum Ziel-Branch prüfen.
+3. Die Fast-Forward-Ahnenschaft vom aktuellen Head zum exakten Ziel-Commit
+   prüfen. Bei falschem Tag, abweichender Version oder fehlender Ahnenschaft
+   bricht das Skript vor Backup, Merge, Paketinstallation und Prozessänderung ab.
+4. Nach der ersten Eingabe von `yes` das öffentliche Datenbankschema transaktional
+   nach `~/backups/tomb/` sichern. gzip-Integrität, Inhalt und Dump-Endmarkierung
+   werden geprüft. Eine Sidecar-Datei `.meta` speichert Quell-Commit, Ziel-Commit,
+   Tag und Zeitpunkt.
+5. Mit `git merge --ff-only "$TARGET_COMMIT"` ausschließlich den geprüften Commit
+   übernehmen. Es gibt kein `git pull` und kein automatisches Stashen.
+6. Bei jedem Lauf die Requirements installieren und mit `pip check` prüfen. Ein
+   Wiederanlauf repariert damit auch eine zuvor abgebrochene Paketinstallation.
+7. `DEBUG=False`, PostgreSQL, Django-Checks, Migrationskonsistenz und
+   Datenintegrität prüfen. Erst nach der zweiten Eingabe von `yes` migrieren,
+   Übersetzungen und statische Dateien erzeugen.
+8. Den konfigurierten systemd-Benutzerdienst neu starten. Ältere
+   supervisord- und PID-Installationen bleiben als explizit konfigurierte
+   Altfälle unterstützt.
+9. `/readiness/` einschließlich Datenbankzugriff prüfen. Es gibt kein `pkill`
+   und keinen automatischen Rollback.
 
-Bei einem Abbruch stoppen, die Fehlermeldung und den genannten Backup-Pfad notieren.
-Vor einem weiteren Eingriff den Ist-Zustand von Git, Datenbank und Anwendungsprozess prüfen.
+Bei einem Abbruch stoppen, Fehlermeldung, Git-Head, Datenbankstand und
+Backup-Pfad notieren. Nach der Fehlerbehebung denselben Update-Befehl erneut
+ausführen. Vor einem manuellen Rollback die Wiederherstellungsanleitung und die
+Sidecar-Metadaten verwenden. Ein Abbruch nach dem Merge ist nicht automatisch
+atomar; Git-, Python- und Datenbankstand können dann unterschiedlich sein.
 
 ## Backup-Wiederherstellung
 
 Das Update-Backup enthält nur das `public`-Schema einschließlich der
 `django_migrations`-Tabelle. Es enthält keine `.env`, keine virtuelle Umgebung,
-keine hochgeladenen Medien und keinen vollständigen Server-Backup.
+keine hochgeladenen Medien und keinen vollständigen Server-Backup. Die Datei
+`<backup>.sql.gz.meta` nennt mit `SOURCE_COMMIT` den Code-Stand der gesicherten
+Daten und mit `TARGET_COMMIT` das geplante Update-Ziel.
 
 Auf Uberspace sind die automatisch installierten PostGIS-Objekte gemäß der
 dortigen Backup-Anleitung vom Dump ausgenommen. Die Zieldatenbank muss diese
-Erweiterungen daher bereits enthalten. Das Backup ist für die Wiederherstellung
-auf einem passenden Uberspace-System vorgesehen, nicht als vollständiger Dump für
-einen beliebigen leeren Datenbankserver.
+Erweiterungen daher bereits enthalten. Eine frische Uberspace-Datenbank erfüllt
+diese Voraussetzung. Das Backup ist nicht als vollständiger Dump für einen
+beliebigen leeren Datenbankserver geeignet.
 
-Die SQL-Datei enthält durch `pg_dump --clean --if-exists` auch Löschanweisungen.
-Eine Wiederherstellung ist deshalb destruktiv und nur mit passendem Quellcode-Stand
-durchzuführen:
+Die SQL-Datei enthält durch `pg_dump --clean --if-exists` Löschanweisungen. Ein
+Restore ist destruktiv. Zuerst immer in einer frischen, vorbereiteten
+Zieldatenbank mit dem passenden Code-Stand üben, nicht in einer bereits
+migrierten Datenbank. Neue Tabellen und Fremdschlüssel können einen Restore in
+ein später verändertes Schema sonst abbrechen.
 
-1. Anwendung kontrollieren stoppen.
-2. Backup und Ziel-Datenbank eindeutig prüfen.
-3. Den zur Sicherung passenden früheren Git-Tag auschecken und dessen Requirements installieren.
-4. Die SQL-Datei mit `ON_ERROR_STOP=1` und den vollständigen DB-Parametern einspielen.
-5. Migrationsstand, Anwendungsstart und Login prüfen.
+### Restore-Test in einer separaten Datenbank
 
-Beispiel für Schritt 4 nach dem Laden der Konfiguration:
+1. Anwendung kontrolliert stoppen und Backup sowie Sidecar-Datei eindeutig prüfen.
+2. Eine neue Datenbank anlegen, deren Name mit dem Uberspace-Benutzernamen beginnt.
+3. Den `SOURCE_COMMIT` in einem separaten Worktree auschecken und dessen
+   Requirements installieren.
+4. Den Dump transaktional einspielen und danach Migrationsstand und Integrität
+   mit auf die Testdatenbank gerichteter Umgebung prüfen.
 
 ```bash
-gunzip -c <backup-datei> | psql -v ON_ERROR_STOP=1 \
-  --dbname="$DB_NAME" --host="${DB_HOST:-localhost}" \
+source "$HOME/.tomb.conf"
+export BACKUP_FILE="$HOME/backups/tomb/tomb_YYYYMMDD_HHMMSS_PID.sql.gz"
+export RESTORE_DB="${USER}_tomb_restore"
+cat "${BACKUP_FILE}.meta"
+uberspace tool postgresql database add "$RESTORE_DB"
+
+SOURCE_COMMIT=$(sed -n 's/^SOURCE_COMMIT=//p' "${BACKUP_FILE}.meta")
+git -C "$APP_DIR" worktree add "$HOME/tomb-restore" "$SOURCE_COMMIT"
+cd "$HOME/tomb-restore"
+python3.14 -m venv venv
+source venv/bin/activate
+python -m pip install -r requirements.txt
+python -m pip check
+cp "$APP_DIR/.env" .env
+chmod 600 .env
+
+set -o pipefail
+gunzip -c "$BACKUP_FILE" | psql -v ON_ERROR_STOP=1 --single-transaction \
+  --dbname="$RESTORE_DB" --host="${DB_HOST:-localhost}" \
   --port="${DB_PORT:-5432}" --username="$DB_USER"
+
+DB_NAME="$RESTORE_DB" python manage.py migrate --check
+DB_NAME="$RESTORE_DB" python manage.py check_integrity
 ```
 
-Vor der ersten produktiven Verwendung von 0.1.3 müssen Update und Wiederherstellung
-auf einem PostgreSQL-Testsystem mit einer Kopie der Daten geübt werden.
+`ON_ERROR_STOP=1` bricht bei SQL-Fehlern ab, `--single-transaction` macht den
+Restore transaktional und `pipefail` meldet auch einen Fehler von `gunzip`.
+Die Umgebung mit `DB_NAME="$RESTORE_DB"` überschreibt beim Django-Start den
+Wert aus der kopierten `.env`, ohne die Produktionsdatei zu verändern.
+
+### Produktiven Restore ausführen
+
+Erst nach erfolgreichem Test die Anwendung erneut stoppen, im produktiven
+App-Verzeichnis exakt denselben `SOURCE_COMMIT` und dessen Requirements
+verwenden und Backup sowie Ziel-Datenbank noch einmal ausdrücklich prüfen.
+Dann denselben transaktionalen `psql`-Aufruf mit dem produktiven `DB_NAME`
+ausführen. Anschließend Migrationsstand, Integrität, Anwendungsstart, Login und
+Readiness prüfen. Vor dem produktiven Restore ein zusätzliches Backup des
+aktuellen Stands erstellen.
+
+Vor der ersten produktiven Verwendung von 0.1.4 müssen Update und
+Wiederherstellung auf einem PostgreSQL-Testsystem mit einer Kopie der Daten
+geübt werden.
 
 ## Releases
 
 ```bash
-bash ~/tomb/scripts/release.sh v0.1.3
+bash ~/tomb/scripts/release.sh v0.1.4
 ```
 
 Die Version wird explizit angegeben. Stabile Releases verwenden `vMAJOR.MINOR.PATCH`.
@@ -275,17 +361,19 @@ wird anschließend im Webinterface aus diesem Tag erzeugt.
 ### Gunicorn lauscht nicht auf 0.0.0.0
 
 - Uberspace-Web-Backends erfordern `0.0.0.0` oder `::`.
-- Der lokale Health Check gegen `127.0.0.1` funktioniert auch bei einer Bindung an `0.0.0.0`.
+- Der lokale Readiness Check gegen `127.0.0.1` funktioniert auch bei einer Bindung an `0.0.0.0`.
 
-### Update bricht vor dem Pull ab
+### Update bricht vor dem Merge ab
 
 - Die Meldung betrifft meist einen unsauberen Arbeitsbaum, ein fehlendes venv,
-  eine fehlende PID-Datei oder einen nicht laufenden Prozess.
+  eine fehlende Dienst- oder PID-Konfiguration, einen nicht laufenden Prozess,
+  einen falschen Tag oder eine fehlende Fast-Forward-Ahnenschaft.
 - Lokale Änderungen nicht automatisch stashen oder überschreiben.
 
 ## Quellen
 
 - [Uberspace 8: PostgreSQL, Zugangsdaten und Dumps](https://u8manual.uberspace.de/database_postgresql/)
+- [Uberspace 8: systemd-Benutzerdienste](https://u8manual.uberspace.de/services_systemd/)
 - [Uberspace 8: Web-Backends](https://u8manual.uberspace.de/web_backends/)
 - [Uberspace 8: Python und virtuelle Umgebungen](https://u8manual.uberspace.de/lang_python/)
 

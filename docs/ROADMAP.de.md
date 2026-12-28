@@ -44,6 +44,42 @@ Nicht Bestandteil dieses Hotfix-Releases sind benutzerdefinierte Hauptgenre-Zuor
 
 Abnahme: Update und Backup-Wiederherstellung laufen auf einem PostgreSQL-Testsystem erfolgreich. Die automatisierten Tests sowie Browser-Rundläufe für Medien und Genres bestehen in Deutsch und Englisch. Ungültige Eingaben verursachen keinen Datenverlust und keinen Serverfehler.
 
+## 0.1.4: Betriebs- und Integritätshärtung, in Vorbereitung
+
+Version 0.1.4 bleibt wie die übrigen 0.1.x-Releases auf Django 5.2. Der Wechsel
+zu Django 6.1 ist weiterhin für 0.2.0 geplant. Für 0.1.4 sind folgende
+Korrekturen vorgesehen:
+
+- Den annotierten Ziel-Tag nach `git fetch`, aber vor Backup und Working-Tree-
+  Änderungen auflösen und anschließend exakt den geprüften Commit per
+  Fast-Forward übernehmen. `flock`, zwei Bestätigungen, transaktionale Backups
+  mit Commit-Metadaten sowie Requirements-Installation und `pip check` bei
+  jedem Wiederanlauf härten den Update-Prozess.
+- Restore-Anleitungen auf eine frische Zieldatenbank, passenden `SOURCE_COMMIT`,
+  `ON_ERROR_STOP=1`, `psql --single-transaction` und `pipefail` umstellen.
+- Für Uberspace 8 systemd-Benutzerdienste in Installation und Update
+  unterstützen. Supervisord und PID bleiben nur explizite Altfälle.
+- Einen Readiness-Endpunkt mit Datenbankprüfung und HTTPS-Ausnahme bereitstellen.
+- Genre- und Item-Hierarchieänderungen mit transaktionsbezogenen PostgreSQL-
+  Advisory-Locks serialisieren, damit parallele Transaktionen keine Zyklen
+  erzeugen können.
+- Widersprüchliche Ausleihzustände durch Modellvalidierung, einen
+  Datenbank-Constraint und `check_integrity` verhindern.
+
+Abnahme: Die vollständige Suite sowie Neuinstallation und Upgrade von 0.1.3
+bestehen unter Django 5.2 und PostgreSQL 18. Die Parallelitätstests erzeugen
+keine Zyklen. Bei zwischenzeitlich weiter fortgeschriebenem `main` wird mit
+`TARGET_TAG` exakt der Tag-Commit installiert. Falsche oder nicht annotierte
+Tags und fehlende Fast-Forward-Ahnenschaft verändern die Installation nicht.
+Ein abgebrochener Requirements-Lauf ist durch Wiederanlauf reparierbar. systemd,
+HTTPS-Redirect, Datenbankausfall und Readiness werden real geprüft. Backup und
+Restore gelingen in einer frischen Datenbank mit identischen Daten. Deutscher
+und englischer Browser-Rundlauf bestehen. Tag und stabiles Release werden erst
+nach erfolgreicher Abnahme und ausdrücklicher Freigabe erstellt.
+
+Weiterhin nicht Bestandteil von 0.1.4 sind die unter 0.2.0 geplanten Rechte-,
+Referenzvalidierungs-, Login-Schutz-, Item-Bearbeitungs- und Django-Themen.
+
 ## 0.2.0: Rechte, aktuelle Django-Version und Qualitätssicherung
 
 - Rechte für globale Genres einführen: ansehen, anlegen, ändern und löschen. Das Löschen zeigt vorher die Auswirkungen auf Untergenres und Medienzuordnungen.
