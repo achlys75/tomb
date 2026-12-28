@@ -1,11 +1,12 @@
 #!/bin/bash
-# Kontrolliertes TOMB-Update für Uberspace
+# Kontrolliertes TOMB-Update für Uberspace 8 und Legacy-Installationen
 # Optionale Umgebung: TARGET_BRANCH=main, TARGET_TAG=vX.Y.Z
 
 set -euo pipefail
 umask 077
 
 BACKUP_FILE=''
+BACKUP_META=''
 
 fail() {
     printf 'ABBRUCH: %s\n' "$*" >&2
@@ -19,8 +20,10 @@ fail() {
 on_error() {
     status=$?
     printf 'ABBRUCH in Zeile %s (Status %s).\n' "$1" "$status" >&2
+    printf 'Git-HEAD und Datenbankstand prüfen, bevor weitere Änderungen erfolgen.\n' >&2
+    printf 'Nach der Fehlerbehebung denselben Update-Befehl erneut ausführen.\n' >&2
     if [ -n "$BACKUP_FILE" ]; then
-        printf 'Backup: %s\n' "$BACKUP_FILE" >&2
+        printf 'Backup und zugehörige Metadaten: %s\n' "$BACKUP_FILE" >&2
     fi
     trap - ERR
     exit "$status"
@@ -37,9 +40,16 @@ TARGET_TAG="${TARGET_TAG:-}"
 PORT="${PORT:-8001}"
 BACKUP_DIR="${BACKUP_DIR:-$HOME/backups/tomb}"
 PID_FILE="${PID_FILE:-$APP_DIR/gunicorn.pid}"
+SYSTEMD_SERVICE="${SYSTEMD_SERVICE:-}"
 SUPERVISORD_PROGRAM="${SUPERVISORD_PROGRAM:-}"
+LOCK_FILE="${LOCK_FILE:-$HOME/.tomb-update.lock}"
 
 cd "$APP_DIR"
+
+# Der Lock liegt außerhalb des Repositories und verändert den Git-Status nicht.
+command -v flock >/dev/null 2>&1 || fail 'flock wird benötigt.'
+exec 9>"$LOCK_FILE"
+flock -n 9 || fail 'Ein anderes TOMB-Update läuft bereits.'
 
 if [ -n "${VENV_DIR:-}" ] && [ -f "$VENV_DIR/bin/activate" ]; then
     source "$VENV_DIR/bin/activate"
@@ -50,7 +60,7 @@ elif [ -f "$APP_DIR/.venv/bin/activate" ]; then
 elif [ -f "$HOME/.venv/tomb/bin/activate" ]; then
     source "$HOME/.venv/tomb/bin/activate"
 else
-    fail 'Keine virtuelle Umgebung gefunden. Update vor dem Pull abgebrochen.'
+    fail 'Keine virtuelle Umgebung gefunden. Update vor dem Fetch abgebrochen.'
 fi
 
 check_gunicorn_pid() {
@@ -67,14 +77,22 @@ check_gunicorn_pid() {
     esac
 }
 
+if [ -n "$SYSTEMD_SERVICE" ] && [ -n "$SUPERVISORD_PROGRAM" ]; then
+    fail 'SYSTEMD_SERVICE und SUPERVISORD_PROGRAM nicht gleichzeitig setzen.'
+fi
+
 printf '== Git und Prozess vor dem Update ==\n'
 branch=$(git branch --show-current)
 printf 'Branch: %s\n' "$branch"
 [ "$branch" = "$TARGET_BRANCH" ] || fail "Erwartet wird Branch $TARGET_BRANCH."
 [ -z "$(git status --porcelain)" ] || fail 'Arbeitsbaum ist nicht sauber. Keine automatische Stash-Operation.'
 
-if [ -n "$SUPERVISORD_PROGRAM" ]; then
-    supervisorctl status "$SUPERVISORD_PROGRAM" || fail "supervisord-Programm nicht erreichbar: $SUPERVISORD_PROGRAM"
+if [ -n "$SYSTEMD_SERVICE" ]; then
+    systemctl --user is-active --quiet "$SYSTEMD_SERVICE" || \
+        fail "Systemd-Benutzerdienst ist nicht aktiv: $SYSTEMD_SERVICE"
+elif [ -n "$SUPERVISORD_PROGRAM" ]; then
+    supervisorctl status "$SUPERVISORD_PROGRAM" || \
+        fail "supervisord-Programm nicht erreichbar: $SUPERVISORD_PROGRAM"
 else
     [ -f "$PID_FILE" ] || fail "PID-Datei fehlt: $PID_FILE"
     pid=$(cat "$PID_FILE")
@@ -88,15 +106,44 @@ case "$pg_dump_help" in
     *--exclude-extension*) ;;
     *) fail 'Für das PostGIS-Backup wird pg_dump mit --exclude-extension benötigt (ab PostgreSQL 17).' ;;
 esac
+case "$pg_dump_help" in
+    *--single-transaction*) ;;
+    *) fail 'pg_dump mit --single-transaction wird benötigt.' ;;
+esac
 
 git fetch origin --tags || fail 'Git Fetch fehlgeschlagen.'
-OLD_HEAD=$(git rev-parse HEAD)
-REMOTE_HEAD=$(git rev-parse "origin/$TARGET_BRANCH")
-printf 'Lokal:  %s\nRemote: %s\n' "$OLD_HEAD" "$REMOTE_HEAD"
+OLD_HEAD=$(git rev-parse --verify HEAD)
+git check-ref-format "refs/heads/$TARGET_BRANCH" || fail "Ungültiger Ziel-Branch: $TARGET_BRANCH"
+REMOTE_HEAD=$(git rev-parse --verify "refs/remotes/origin/${TARGET_BRANCH}^{}" 2>/dev/null) || \
+    fail "Ziel-Branch nicht gefunden: origin/$TARGET_BRANCH"
+TARGET_COMMIT="$REMOTE_HEAD"
+
+if [ -n "$TARGET_TAG" ]; then
+    TAG_REF="refs/tags/$TARGET_TAG"
+    git check-ref-format "$TAG_REF" || fail "Ungültiger Ziel-Tag: $TARGET_TAG"
+    [ "$(git cat-file -t "$TAG_REF" 2>/dev/null || true)" = 'tag' ] || \
+        fail "Ziel-Tag fehlt oder ist nicht annotiert: $TARGET_TAG"
+    TARGET_COMMIT=$(git rev-parse --verify "${TAG_REF}^{}" 2>/dev/null) || \
+        fail "Ziel-Tag konnte nicht aufgelöst werden: $TARGET_TAG"
+    git merge-base --is-ancestor "$TARGET_COMMIT" "$REMOTE_HEAD" || \
+        fail "Tag $TARGET_TAG gehört nicht zu origin/$TARGET_BRANCH."
+fi
+
+# Diese Prüfungen stehen vor Backup, Merge und jeder Working-Tree-Änderung.
+git merge-base --is-ancestor "$OLD_HEAD" "$TARGET_COMMIT" || \
+    fail "Kein Fast-Forward von $OLD_HEAD zu $TARGET_COMMIT. Installation unverändert."
+printf 'Lokal:  %s\nRemote: %s\nZiel:    %s\n' "$OLD_HEAD" "$REMOTE_HEAD" "$TARGET_COMMIT"
+if [ -n "$TARGET_TAG" ]; then
+    printf 'Tag:    %s (annotiert)\n' "$TARGET_TAG"
+fi
+
+read -r -p "Backup und Update auf genau $TARGET_COMMIT ausführen? (yes/no) " answer </dev/tty
+[ "$answer" = 'yes' ] || fail 'Vor Backup und Git-Änderung abgebrochen.'
 
 printf '== Datenbank-Backup ==\n'
 mkdir -p "$BACKUP_DIR"
 BACKUP_FILE="$BACKUP_DIR/tomb_$(date +%Y%m%d_%H%M%S)_$$.sql.gz"
+BACKUP_META="${BACKUP_FILE}.meta"
 # Django liest .env selbst. So werden dieselben DB-Parameter wie in der
 # Anwendung verwendet, ohne .env als Shell-Code auszuführen oder Secrets auszugeben.
 if ! python - "$BACKUP_FILE" <<'PY'
@@ -128,6 +175,7 @@ command = [
     '--if-exists',
     '--no-owner',
     '--no-privileges',
+    '--single-transaction',
     # PostGIS workaround from the Uberspace 8 backup documentation:
     # https://u8manual.uberspace.de/database_postgresql/
     '--exclude-table', 'public.spatial_ref_sys',
@@ -145,8 +193,6 @@ environment = os.environ.copy()
 if settings.get('PASSWORD'):
     environment['PGPASSWORD'] = settings['PASSWORD']
 try:
-    # subprocess wuerde bei stdout=backup den rohen Dateideskriptor
-    # beschreiben und die gzip-Kompression umgehen. Daher blockweise streamen.
     process = subprocess.Popen(command, stdout=subprocess.PIPE, env=environment)
     try:
         with gzip.open(sys.argv[1], 'wb') as backup:
@@ -173,32 +219,34 @@ except Exception:
     raise
 PY
 then
-    rm -f "$BACKUP_FILE"
+    rm -f "$BACKUP_FILE" "$BACKUP_META"
     BACKUP_FILE=''
+    BACKUP_META=''
     fail 'Backup fehlgeschlagen.'
 fi
 if ! gzip -t "$BACKUP_FILE" || [ ! -s "$BACKUP_FILE" ] || [ "$(gzip -dc "$BACKUP_FILE" | wc -c)" -eq 0 ]; then
-    rm -f "$BACKUP_FILE"
+    rm -f "$BACKUP_FILE" "$BACKUP_META"
     BACKUP_FILE=''
+    BACKUP_META=''
     fail 'Backup ist nicht lesbar oder leer. Die Datei wurde entfernt.'
 fi
-printf 'Backup OK: %s\n' "$BACKUP_FILE"
+printf 'SOURCE_COMMIT=%s\nTARGET_COMMIT=%s\nTARGET_TAG=%s\nCREATED_AT_UTC=%s\nPG_DUMP_VERSION=%s\n' \
+    "$OLD_HEAD" "$TARGET_COMMIT" "$TARGET_TAG" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$pg_dump_version" \
+    > "$BACKUP_META"
+chmod 600 "$BACKUP_FILE" "$BACKUP_META"
+printf 'Backup OK: %s\nMetadaten: %s\n' "$BACKUP_FILE" "$BACKUP_META"
 
-if [ "$OLD_HEAD" != "$REMOTE_HEAD" ]; then
-    git pull --ff-only origin "$TARGET_BRANCH" || fail 'Fast-Forward-Pull fehlgeschlagen.'
+if [ "$OLD_HEAD" != "$TARGET_COMMIT" ]; then
+    git merge --ff-only "$TARGET_COMMIT" || fail 'Fast-Forward auf den geprüften Ziel-Commit fehlgeschlagen.'
 fi
-[ "$(git rev-parse HEAD)" = "$(git rev-parse "origin/$TARGET_BRANCH")" ] || fail 'HEAD und origin sind nicht identisch.'
-if [ -n "$TARGET_TAG" ]; then
-    [ "$(git describe --tags --exact-match HEAD 2>/dev/null || true)" = "$TARGET_TAG" ] || fail "HEAD ist nicht exakt Tag $TARGET_TAG."
-fi
-[ -z "$(git status --porcelain)" ] || fail 'Nach dem Pull gibt es lokale Git-Änderungen.'
+[ "$(git rev-parse HEAD)" = "$TARGET_COMMIT" ] || fail 'HEAD entspricht nicht dem geprüften Ziel-Commit.'
+[ -z "$(git status --porcelain)" ] || fail 'Nach dem Merge gibt es lokale Git-Änderungen.'
 
-if ! git diff --quiet "$OLD_HEAD" HEAD -- requirements.txt; then
-    printf '== Requirements haben sich geändert ==\n'
-    python -m pip install -r "$APP_DIR/requirements.txt" || fail 'Requirement-Installation fehlgeschlagen.'
-else
-    printf 'Requirements unverändert, keine Paketinstallation.\n'
-fi
+# Bei jedem Lauf ausführen: So repariert ein Wiederanlauf auch eine zuvor
+# abgebrochene oder nur teilweise abgeschlossene Paketinstallation.
+printf '== Python-Abhängigkeiten ==\n'
+python -m pip install -r "$APP_DIR/requirements.txt" || fail 'Requirement-Installation fehlgeschlagen.'
+python -m pip check || fail 'Python-Abhängigkeiten sind nicht konsistent.'
 
 printf '== Umgebung und Integrität vor der Migration ==\n'
 if ! python - <<'PY'
@@ -233,7 +281,10 @@ python manage.py compilemessages || fail 'compilemessages fehlgeschlagen.'
 python manage.py collectstatic --noinput -v 0 || fail 'collectstatic fehlgeschlagen.'
 
 printf '== Kontrollierter Neustart ==\n'
-if [ -n "$SUPERVISORD_PROGRAM" ]; then
+if [ -n "$SYSTEMD_SERVICE" ]; then
+    systemctl --user restart "$SYSTEMD_SERVICE" || fail 'systemd-Neustart fehlgeschlagen.'
+    systemctl --user is-active --quiet "$SYSTEMD_SERVICE" || fail 'Systemd-Dienst ist nach dem Neustart nicht aktiv.'
+elif [ -n "$SUPERVISORD_PROGRAM" ]; then
     supervisorctl restart "$SUPERVISORD_PROGRAM" || fail 'supervisord-Neustart fehlgeschlagen.'
 else
     check_gunicorn_pid "$pid"
@@ -244,12 +295,12 @@ fi
 
 http_code='000'
 for attempt in 1 2 3 4 5; do
-    http_code=$(curl --noproxy '*' -sS -o /dev/null -w '%{http_code}' "http://127.0.0.1:${PORT}/accounts/login/" || true)
+    http_code=$(curl --noproxy '*' --max-time 5 -sS -o /dev/null -w '%{http_code}' "http://127.0.0.1:${PORT}/readiness/" || true)
     [ "$http_code" = '200' ] && break
     sleep 2
 done
-printf 'HTTP: %s\n' "$http_code"
-[ "$http_code" = '200' ] || fail 'Health Check fehlgeschlagen.'
+printf 'Readiness HTTP: %s\n' "$http_code"
+[ "$http_code" = '200' ] || fail 'Readiness Check einschließlich Datenbankzugriff fehlgeschlagen.'
 
 printf '== Abschluss ==\n'
 git describe --tags --exact-match HEAD 2>/dev/null || git rev-parse --short HEAD

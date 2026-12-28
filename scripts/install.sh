@@ -1,8 +1,8 @@
 #!/bin/bash
-# TOMB Installations-Skript für Uberspace
+# TOMB Installations-Skript für Uberspace 8
 # Usage: ./scripts/install.sh
 
-set -eo pipefail
+set -euo pipefail
 umask 077
 
 fail() {
@@ -56,7 +56,22 @@ while [[ "$LANGUAGE" != "de" && "$LANGUAGE" != "en" ]]; do
     LANGUAGE="${LANGUAGE:-de}"
 done
 
-read -r -p "Supervisord-Programmname (leer für manuellen Gunicorn): " SUPERVISORD_PROGRAM
+read -r -p "Systemd-Dienstname [tomb], 'none' für manuellen Gunicorn: " INPUT_SYSTEMD_SERVICE
+SYSTEMD_SERVICE="${INPUT_SYSTEMD_SERVICE:-tomb}"
+if [ "$SYSTEMD_SERVICE" = 'none' ]; then
+    SYSTEMD_SERVICE=''
+fi
+SYSTEMD_SERVICE="${SYSTEMD_SERVICE%.service}"
+SYSTEMD_UNIT=''
+UNIT_FILE=''
+if [ -n "$SYSTEMD_SERVICE" ]; then
+    case "$SYSTEMD_SERVICE" in
+        *[!A-Za-z0-9_-]*) fail 'Der Systemd-Dienstname darf nur Buchstaben, Zahlen, _ und - enthalten.' ;;
+    esac
+    SYSTEMD_UNIT="${SYSTEMD_SERVICE}.service"
+    UNIT_FILE="$HOME/.config/systemd/user/$SYSTEMD_UNIT"
+    command -v systemctl >/dev/null 2>&1 || fail 'systemctl wird für den eingetragenen Dienst benötigt.'
+fi
 
 printf '\n=== Zusammenfassung ===\n'
 printf 'App-Verzeichnis:  %s\n' "$APP_DIR"
@@ -67,7 +82,7 @@ printf 'Domain:           %s\n' "${DOMAIN:-<keine>}"
 printf 'Git Repo:         %s\n' "$GIT_REPO"
 printf 'Git Branch:       %s\n' "$GIT_BRANCH"
 printf 'Sprache:          %s\n' "$LANGUAGE"
-printf 'Supervisord:      %s\n' "${SUPERVISORD_PROGRAM:-<manuell>}"
+printf 'Systemd:          %s\n' "${SYSTEMD_UNIT:-<manuell>}"
 read -r -p "Korrekt? (Y/n) " -n 1 -r
 echo
 if [[ $REPLY =~ ^[Nn]$ ]]; then
@@ -80,6 +95,9 @@ fi
 if [ -d "$APP_DIR" ] && [ -n "$(ls -A "$APP_DIR")" ]; then
     fail "App-Verzeichnis ist nicht leer: $APP_DIR"
 fi
+if [ -n "$UNIT_FILE" ] && [ -e "$UNIT_FILE" ]; then
+    fail "Systemd-Dienstdatei existiert bereits und wird nicht überschrieben: $UNIT_FILE"
+fi
 
 command -v "$PYTHON_BIN" >/dev/null 2>&1 || fail "Python-Interpreter nicht gefunden: $PYTHON_BIN"
 mkdir -p "$(dirname "$APP_DIR")"
@@ -88,6 +106,7 @@ git clone --branch "$GIT_BRANCH" "$GIT_REPO" "$APP_DIR" || fail "Repository konn
 "$PYTHON_BIN" -m venv "$APP_DIR/venv" || fail "virtuelle Umgebung konnte nicht erstellt werden."
 source "$APP_DIR/venv/bin/activate"
 python -m pip install -r "$APP_DIR/requirements.txt" || fail "Requirements konnten nicht installiert werden."
+python -m pip check || fail "Python-Abhängigkeiten sind nicht konsistent."
 
 cat > "$CONFIG_FILE" << EOF
 # TOMB Konfiguration
@@ -102,7 +121,8 @@ DOMAIN="$DOMAIN"
 GIT_REPO="$GIT_REPO"
 GIT_BRANCH="$GIT_BRANCH"
 TOMB_LANGUAGE="$LANGUAGE"
-SUPERVISORD_PROGRAM="$SUPERVISORD_PROGRAM"
+SYSTEMD_SERVICE="$SYSTEMD_UNIT"
+SUPERVISORD_PROGRAM=""
 PID_FILE="$APP_DIR/gunicorn.pid"
 BACKUP_DIR="$HOME/backups/tomb"
 EOF
@@ -130,6 +150,26 @@ DISCOGS_TOKEN=
 EOF
 chmod 600 "$APP_DIR/.env"
 
+if [ -n "$UNIT_FILE" ]; then
+    mkdir -p "$(dirname "$UNIT_FILE")"
+    cat > "$UNIT_FILE" << EOF
+[Unit]
+Description=TOMB Gunicorn
+
+[Service]
+Type=simple
+WorkingDirectory=$APP_DIR
+Environment=PYTHONUNBUFFERED=1
+ExecStart=$APP_DIR/venv/bin/gunicorn tomb.wsgi:application --bind 0.0.0.0:$PORT --workers 2 --access-logfile - --error-logfile -
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=default.target
+EOF
+    chmod 644 "$UNIT_FILE"
+fi
+
 cat << EOF
 
 Installation vorbereitet.
@@ -142,7 +182,23 @@ Nächste Schritte:
 5. python manage.py seed_genres
 6. python manage.py createsuperuser
 7. python manage.py collectstatic --noinput
-8. Gunicorn oder den eingetragenen supervisord-Service starten.
+EOF
+
+if [ -n "$SYSTEMD_UNIT" ]; then
+    cat << EOF
+8. systemctl --user daemon-reload
+9. systemctl --user enable --now $SYSTEMD_UNIT
+10. systemctl --user status $SYSTEMD_UNIT
+11. curl --noproxy '*' -fsS http://127.0.0.1:$PORT/readiness/
+EOF
+else
+    cat << EOF
+8. Gunicorn manuell starten und die PID in $APP_DIR/gunicorn.pid ablegen.
+9. curl --noproxy '*' -fsS http://127.0.0.1:$PORT/readiness/
+EOF
+fi
+
+cat << EOF
 
 Danach Updates mit: $APP_DIR/scripts/update.sh
 EOF
