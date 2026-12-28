@@ -42,6 +42,14 @@ class Command(BaseCommand):
                 parent_id = genre_parents[parent_id]
 
         for loan in MediaLoan.objects.all().order_by('pk'):
+            if loan.status == 'returned' and loan.return_date is None:
+                problems.append(
+                    f'loan ID {loan.pk}: status is returned but return_date is missing'
+                )
+            if loan.status in ('out', 'overdue') and loan.return_date is not None:
+                problems.append(
+                    f'loan ID {loan.pk}: status is {loan.status} but return_date is set'
+                )
             if loan.due_date is not None and loan.due_date < loan.loan_date:
                 problems.append(
                     f'loan ID {loan.pk}: due_date {loan.due_date} is before '
