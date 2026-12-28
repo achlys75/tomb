@@ -2386,6 +2386,10 @@ msgstr "Ein Genre kann nicht sein eigenes übergeordnetes Genre sein."
 msgid "The genre hierarchy must not contain cycles."
 msgstr "Die Genre-Hierarchie darf keine Zyklen enthalten."
 
+#: catalog/models.py
+msgid "Cycle detected"
+msgstr "Zyklus erkannt"
+
 #: catalog/views.py
 msgid "Genres with subgenres cannot be deleted. Move or delete the subgenres first."
 msgstr "Genres mit Untergenres können nicht gelöscht werden. Verschiebe oder lösche zuerst die Untergenres."
@@ -2417,3 +2421,7 @@ msgid "The assignment to one medium is removed, the medium itself is kept."
 msgid_plural "The assignments to %(counter)s media entries are removed, the media themselves are kept."
 msgstr[0] "Die Zuordnung zu einem Medium wird entfernt, das Medium selbst bleibt erhalten."
 msgstr[1] "Die Zuordnungen zu %(counter)s Medien werden entfernt, die Medien selbst bleiben erhalten."
+
+#: catalog/views.py
+msgid "This loan has already been returned."
+msgstr "Diese Ausleihe wurde bereits zurückgegeben."

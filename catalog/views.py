@@ -164,9 +164,13 @@ def media_list(request):
         media_type = ''
 
     genre = request.GET.get('genre', '')
-    if genre and genre.isdigit():
+    try:
+        genre_id = int(genre) if genre else None
+    except (TypeError, ValueError):
+        genre_id = None
+    if genre_id is not None and 0 < genre_id <= 9223372036854775807:
         # Hauptgenre schliesst alle Untergenres ein
-        genre_ids = _get_genre_descendant_ids(int(genre))
+        genre_ids = _get_genre_descendant_ids(genre_id)
         media_items = media_items.filter(genres__id__in=genre_ids).distinct()
     else:
         genre = ''
@@ -474,7 +478,10 @@ def loan_return(request, pk, loan_pk):
     loan = get_object_or_404(MediaLoan, pk=loan_pk, media=media)
 
     if request.method == 'POST':
-        loan.return_date = timezone.now().date()
+        if loan.return_date is not None or loan.status == 'returned':
+            messages.info(request, _('This loan has already been returned.'))
+            return redirect('catalog:detail', pk=media.pk)
+        loan.return_date = timezone.localdate()
         loan.status = 'returned'
         try:
             loan.save()

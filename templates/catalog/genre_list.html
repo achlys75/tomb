@@ -8,7 +8,9 @@
     <div class="bg-white p-6 rounded-lg shadow">
         <div class="flex justify-between items-center mb-4">
             <h1 class="text-2xl font-bold">{% trans "Genres" %}</h1>
+            {% if user.is_staff %}
             <a href="{% url 'catalog:genre_create' %}" class="bg-green-600 text-white px-4 py-2 rounded hover:bg-green-700">{% trans "+ New genre" %}</a>
+            {% endif %}
         </div>
         {% if genres %}
             {% include 'catalog/_genre_tree.html' with entries=genres %}

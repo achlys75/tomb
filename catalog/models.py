@@ -139,9 +139,19 @@ class Genre(models.Model):
     display_name.short_description = _('Name')
 
     def __str__(self):
-        if self.parent:
-            return f"{self.parent.display_name()} → {self.display_name()}"
-        return self.display_name()
+        # Existing cyclic data must not break admin pages before migration 0009
+        # has been applied. Walk iteratively and stop at a repeated genre.
+        names = [self.display_name()]
+        visited = {self.pk} if self.pk is not None else set()
+        parent = self.parent
+        while parent is not None:
+            if parent.pk in visited:
+                names.append(gettext('Cycle detected'))
+                break
+            visited.add(parent.pk)
+            names.append(parent.display_name())
+            parent = parent.parent
+        return ' → '.join(reversed(names))
 
 
 class GenreTranslation(models.Model):

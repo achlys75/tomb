@@ -1,4 +1,5 @@
 from datetime import date
+from io import StringIO
 from unittest import skipIf
 from unittest.mock import patch
 
@@ -12,7 +13,7 @@ from django.db.models.deletion import ProtectedError
 from django.test import TestCase
 from django.urls import reverse
 
-from catalog.models import BookDetail, Genre, Media, MediaType
+from catalog.models import BookDetail, Genre, Media, MediaLoan, MediaType
 
 
 class GenreFilterTemplateTests(TestCase):
@@ -109,9 +110,21 @@ class GenreHierarchyTests(TestCase):
     )
     def test_integrity_command_reports_existing_cycle(self):
         Genre.objects.filter(pk=self.root.pk).update(parent_id=self.child.pk)
-        with self.assertRaises(CommandError) as raised:
-            call_command('check_integrity')
-        self.assertIn('cycle', str(raised.exception))
+        output = StringIO()
+        with self.assertRaises(CommandError):
+            call_command('check_integrity', stdout=output)
+        self.assertIn('cycle', output.getvalue())
+
+    @skipIf(
+        connection.vendor == 'postgresql',
+        'The PostgreSQL trigger prevents creating this invalid fixture.',
+    )
+    def test_string_representation_tolerates_existing_cycle(self):
+        Genre.objects.filter(pk=self.root.pk).update(parent_id=self.child.pk)
+        root = Genre.objects.get(pk=self.root.pk)
+        representation = str(root)
+        self.assertIn('Hierarchy root', representation)
+        self.assertIn('Hierarchy child', representation)
 
 
 class GenrePermissionAndDeletionTests(TestCase):
@@ -139,6 +152,16 @@ class GenrePermissionAndDeletionTests(TestCase):
         )
         self.assertEqual(response.status_code, 403)
         self.assertTrue(Genre.objects.filter(pk=self.child.pk).exists())
+
+    def test_normal_user_does_not_see_genre_management_controls(self):
+        self.client.force_login(self.user)
+        response = self.client.get(reverse('catalog:genre_list'))
+        self.assertEqual(response.status_code, 200)
+        self.assertNotContains(response, reverse('catalog:genre_create'))
+        self.assertNotContains(
+            response,
+            reverse('catalog:genre_delete', args=[self.child.pk]),
+        )
 
     def test_staff_delete_with_children_is_controlled(self):
         self.client.force_login(self.staff)
@@ -182,3 +205,57 @@ class ResetGenresTests(TestCase):
                 call_command('reset_genres', noinput=True)
         self.assertTrue(Genre.objects.filter(pk=self.root.pk).exists())
         self.assertTrue(Genre.objects.filter(pk=self.child.pk).exists())
+
+
+class InvalidFilterTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(username='filter-user')
+        self.client.force_login(self.user)
+
+    def test_invalid_genre_filters_do_not_cause_server_errors(self):
+        for value in ('²', 'not-a-number', '999999999999999999999999'):
+            with self.subTest(value=value):
+                response = self.client.get(
+                    reverse('catalog:list'),
+                    {'genre': value},
+                )
+                self.assertEqual(response.status_code, 200)
+
+
+class LoanReturnTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(username='loan-user')
+        self.client.force_login(self.user)
+        self.media = Media.objects.create(
+            title='Loan medium',
+            media_type=MediaType.BUCH,
+            owner=self.user,
+        )
+        self.loan = MediaLoan.objects.create(
+            media=self.media,
+            borrower_name='Borrower',
+            loan_date=date(2026, 1, 10),
+            return_date=date(2026, 1, 12),
+            status='returned',
+        )
+
+    def test_second_return_does_not_overwrite_original_date(self):
+        response = self.client.post(
+            reverse('catalog:loan_return', args=[self.media.pk, self.loan.pk]),
+        )
+        self.assertEqual(response.status_code, 302)
+        self.loan.refresh_from_db()
+        self.assertEqual(self.loan.return_date, date(2026, 1, 12))
+
+    @patch('django.utils.timezone.localdate', return_value=date(2026, 1, 13))
+    def test_first_return_uses_local_date(self, mocked_localdate):
+        self.loan.return_date = None
+        self.loan.status = 'out'
+        self.loan.save()
+        response = self.client.post(
+            reverse('catalog:loan_return', args=[self.media.pk, self.loan.pk]),
+        )
+        self.assertEqual(response.status_code, 302)
+        self.loan.refresh_from_db()
+        self.assertEqual(self.loan.return_date, date(2026, 1, 13))
+        self.assertEqual(self.loan.status, 'returned')

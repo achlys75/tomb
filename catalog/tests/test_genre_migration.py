@@ -20,7 +20,7 @@ class GenreHierarchyMigrationTests(TransactionTestCase):
             Genre.objects.filter(pk__in=self.invalid_genre_ids).update(parent_id=None)
             Genre.objects.filter(pk__in=self.invalid_genre_ids).delete()
         self.executor.loader.build_graph()
-        self.executor.migrate(self.migrate_to)
+        self.executor.migrate(None)
         super().tearDown()
 
     def migrate_to_latest(self):

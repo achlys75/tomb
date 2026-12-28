@@ -143,6 +143,21 @@ class DatabaseConstraintTests(TransactionTestCase):
             lambda: MediaItem.objects.filter(pk=item.pk).update(parent_item_id=item.pk)
         )
 
+    def test_genre_self_parent_constraint_bypasses_model_save(self):
+        genre = Genre.objects.create(name='Database genre root')
+        self.assert_integrity_error(
+            lambda: Genre.objects.filter(pk=genre.pk).update(parent_id=genre.pk)
+        )
+
+    def test_postgresql_trigger_rejects_genre_indirect_cycle(self):
+        if not self.is_postgresql:
+            self.skipTest('The recursive integrity trigger is PostgreSQL-specific.')
+        root = Genre.objects.create(name='Database cycle root')
+        child = Genre.objects.create(name='Database cycle child', parent=root)
+        self.assert_integrity_error(
+            lambda: Genre.objects.filter(pk=root.pk).update(parent_id=child.pk)
+        )
+
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
