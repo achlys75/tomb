@@ -21,7 +21,7 @@ class MigrationIntegrityTests(TransactionTestCase):
             Genre = self.old_apps.get_model('catalog', 'Genre')
             Genre.objects.filter(pk__in=self.invalid_genre_ids).delete()
         self.executor.loader.build_graph()
-        self.executor.migrate(None)
+        self.executor.migrate(self.executor.loader.graph.leaf_nodes())
         super().tearDown()
 
     def migrate_to_latest(self):
