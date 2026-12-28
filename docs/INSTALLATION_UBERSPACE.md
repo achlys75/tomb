@@ -182,9 +182,16 @@ curl -fsSL https://raw.githubusercontent.com/achlys75/tomb/v0.1.3/scripts/update
 TARGET_TAG=v0.1.3 bash /tmp/tomb-update.sh
 ```
 
+The backup requires `pg_dump` with the `--exclude-extension` option, available
+since PostgreSQL 17. On Uberspace 8, use the version provided by the manual;
+the manual currently specifies PostgreSQL 18. The script checks for this option
+before `git fetch` and aborts with a clear error if it is unavailable.
+Run `pg_dump --version` to display the installed version.
+
 The script performs these controlled steps:
 
-1. Check the branch, clean working tree, virtual environment, and application process.
+1. Check the branch, clean working tree, virtual environment, application process,
+   and `pg_dump` capabilities.
 2. Fetch from Git without stashing local changes.
 3. Back up the public database schema with all configured connection parameters to
    `~/backups/tomb/` and validate gzip integrity, content, and the dump completion marker.

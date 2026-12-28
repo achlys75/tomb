@@ -81,6 +81,14 @@ else
     check_gunicorn_pid "$pid"
 fi
 
+pg_dump_version=$(pg_dump --version 2>/dev/null || true)
+printf 'Backup-Werkzeug: %s\n' "${pg_dump_version:-pg_dump nicht verfügbar}"
+pg_dump_help=$(pg_dump --help 2>/dev/null || true)
+case "$pg_dump_help" in
+    *--exclude-extension*) ;;
+    *) fail 'Für das PostGIS-Backup wird pg_dump mit --exclude-extension benötigt (ab PostgreSQL 17).' ;;
+esac
+
 git fetch origin --tags || fail 'Git Fetch fehlgeschlagen.'
 OLD_HEAD=$(git rev-parse HEAD)
 REMOTE_HEAD=$(git rev-parse "origin/$TARGET_BRANCH")

@@ -183,9 +183,16 @@ curl -fsSL https://raw.githubusercontent.com/achlys75/tomb/v0.1.3/scripts/update
 TARGET_TAG=v0.1.3 bash /tmp/tomb-update.sh
 ```
 
+Für das Backup wird `pg_dump` mit der Option `--exclude-extension` benötigt.
+Diese Option ist ab PostgreSQL 17 verfügbar. Auf Uberspace 8 die vom Manual
+bereitgestellte Version verwenden; das Manual nennt derzeit PostgreSQL 18.
+Das Skript prüft die Option vor dem Git Fetch und bricht mit einer verständlichen
+Meldung ab, wenn sie fehlt. Die installierte Version zeigt `pg_dump --version`.
+
 Das Skript führt folgende kontrollierte Schritte aus:
 
-1. Branch, sauberer Arbeitsbaum, venv und Anwendungsprozess prüfen.
+1. Branch, sauberer Arbeitsbaum, venv, Anwendungsprozess und `pg_dump`-Fähigkeit
+   prüfen.
 2. Änderungen von Git holen, ohne lokale Änderungen zu stashen.
 3. Das öffentliche Datenbankschema mit allen konfigurierten Verbindungsparametern
    nach `~/backups/tomb/` sichern und gzip-Integrität, Inhalt und Dump-Endmarkierung prüfen.
