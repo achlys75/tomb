@@ -77,7 +77,7 @@ check_gunicorn_pid() {
     local check_pid="$1"
     local process_args
     case "$check_pid" in
-        ''|*[!0-9]*) fail "Ungültige PID in $PID_FILE." ;;
+        ''|*[!0-9]*|0) fail "Ungültige Gunicorn-PID: $check_pid." ;;
     esac
     kill -0 "$check_pid" 2>/dev/null || fail "Gunicorn-Master $check_pid läuft nicht. Neustartverfahren prüfen."
     process_args=$(ps -p "$check_pid" -o args= 2>/dev/null || true)
@@ -96,6 +96,21 @@ python_path_in_active_venv() {
     esac
 }
 
+python_user_site_path() {
+    local candidate="$1"
+    local user_home="$2"
+    [ -n "$candidate" ] && [ -n "$user_home" ] || return 1
+    case "$candidate" in
+        "$user_home"/.local/lib/python[0-9]*/site-packages|\
+        "$user_home"/.local/lib/python[0-9]*/site-packages/*|\
+        "$user_home"/.local/lib/python[0-9]*/dist-packages|\
+        "$user_home"/.local/lib/python[0-9]*/dist-packages/*)
+            return 0
+            ;;
+        *) return 1 ;;
+    esac
+}
+
 # Ein HUP startet Worker mit der Umgebung des bereits laufenden Masters neu.
 # Deshalb muss dessen Startumgebung vor jedem Eingriff zur aktivierten venv
 # passen. /proc liefert argv und Umgebung, ohne die Umgebung auszugeben.
@@ -103,8 +118,10 @@ check_gunicorn_python_environment() {
     local check_pid="$1"
     local process_args process_cmdline process_env
     local process_virtual_env process_path process_pythonpath process_pythonuserbase process_home
-    local argv0 resolved process_venv_real
+    local argv0 resolved process_venv_real maps_status
+    local process_arg pythonpath_entry
     local -a argv=()
+    local -a pythonpath_entries=()
 
     process_args=$(ps -p "$check_pid" -o args= 2>/dev/null || true)
     [ -n "$process_args" ] || \
@@ -136,7 +153,10 @@ check_gunicorn_python_environment() {
     fi
 
     # Ein absoluter Interpreter außerhalb der venv ist auch dann ein Fehlstand,
-    # wenn ein Skriptpfad aus der venv als späteres Argument auftaucht.
+    # wenn ein Skriptpfad aus der venv als späteres Argument auftaucht. Durch
+    # setproctitle veränderte Prozesstitel wie "gunicorn: master [...]" sind
+    # kein auflösbarer Interpreter. Der Abbruch ist dann Absicht, weil /proc
+    # die tatsächliche Python-Umgebung nicht mehr eindeutig nachweist.
     if ! python_path_in_active_venv "$argv0"; then
         case "$argv0" in
             /*)
@@ -158,20 +178,38 @@ check_gunicorn_python_environment() {
     if [ -n "$process_pythonuserbase" ] && ! python_path_in_active_venv "$process_pythonuserbase"; then
         fail "Laufender Gunicorn-Master $check_pid verwendet eine abweichende Python-Basis statt der konfigurierten VENV_DIR $ACTIVE_VENV_DIR. Update abgebrochen."
     fi
-    case "$process_cmdline" in
-        *"$process_home/.local"*|*"$HOME/.local"*)
+    # Nur Python-Paketpfade in argv sind verdächtig. Ein Access-Log oder ein
+    # anderer Parameter unter .local/share ist dagegen kein Paketnachweis.
+    for process_arg in "${argv[@]}"; do
+        if python_user_site_path "$process_arg" "$process_home" || \
+            python_user_site_path "$process_arg" "$HOME"; then
+            fail "Laufender Gunicorn-Master $check_pid verwendet user-lokale Python-Pakete statt der konfigurierten VENV_DIR $ACTIVE_VENV_DIR. Update abgebrochen."
+        fi
+    done
+    # PYTHONPATH ist dagegen ausdrücklich eine Python-Suchpfadliste. Jeder
+    # Eintrag unter .local wird dort abgelehnt, aber nicht ein ähnlich
+    # beginnender Pfadname wie .localized.
+    IFS=':' read -r -a pythonpath_entries <<< "$process_pythonpath"
+    for pythonpath_entry in "${pythonpath_entries[@]}"; do
+        case "$pythonpath_entry" in
+            "$process_home"/.local|"$process_home"/.local/*|"$HOME"/.local|"$HOME"/.local/*)
+                fail "Laufender Gunicorn-Master $check_pid verwendet user-lokale Python-Pakete statt der konfigurierten VENV_DIR $ACTIVE_VENV_DIR. Update abgebrochen."
+                ;;
+        esac
+    done
+    [ -r "/proc/$check_pid/maps" ] || \
+        fail "Geladene Module von Gunicorn-Master $check_pid sind über /proc/$check_pid/maps nicht prüfbar. Update abgebrochen."
+    maps_status=0
+    grep -F -e "$process_home/.local/" -e "$HOME/.local/" "/proc/$check_pid/maps" >/dev/null 2>&1 || maps_status=$?
+    case "$maps_status" in
+        0)
             fail "Laufender Gunicorn-Master $check_pid verwendet user-lokale Python-Pakete statt der konfigurierten VENV_DIR $ACTIVE_VENV_DIR. Update abgebrochen."
             ;;
-    esac
-    case "$process_pythonpath" in
-        *"$process_home/.local"*|*"$HOME/.local"*)
-            fail "Laufender Gunicorn-Master $check_pid verwendet user-lokale Python-Pakete statt der konfigurierten VENV_DIR $ACTIVE_VENV_DIR. Update abgebrochen."
+        1) ;;
+        *)
+            fail "Prozess-Maps von Gunicorn-Master $check_pid sind nicht auswertbar. Update abgebrochen."
             ;;
     esac
-    if [ -r "/proc/$check_pid/maps" ] && \
-        grep -F -e "$process_home/.local/" -e "$HOME/.local/" "/proc/$check_pid/maps" >/dev/null 2>&1; then
-        fail "Laufender Gunicorn-Master $check_pid verwendet user-lokale Python-Pakete statt der konfigurierten VENV_DIR $ACTIVE_VENV_DIR. Update abgebrochen."
-    fi
 }
 
 # Der Fingerprint identifiziert den angewendeten Migrationsstand ohne Zeitstempel
@@ -241,6 +279,7 @@ if [ -n "$SYSTEMD_SERVICE" ]; then
     case "$pid" in
         ''|*[!0-9]*|0) fail "Ungültige Haupt-PID des systemd-Benutzerdienstes: $SYSTEMD_SERVICE" ;;
     esac
+    check_gunicorn_pid "$pid"
     check_gunicorn_python_environment "$pid"
 elif [ -n "$SUPERVISORD_PROGRAM" ]; then
     supervisor_status=$(supervisorctl status "$SUPERVISORD_PROGRAM") || \
@@ -250,6 +289,7 @@ elif [ -n "$SUPERVISORD_PROGRAM" ]; then
     case "$pid" in
         ''|*[!0-9]*|0) fail "PID des supervisord-Programms konnte nicht bestimmt werden: $SUPERVISORD_PROGRAM" ;;
     esac
+    check_gunicorn_pid "$pid"
     check_gunicorn_python_environment "$pid"
 else
     [ -f "$PID_FILE" ] || fail "PID-Datei fehlt: $PID_FILE"
@@ -495,18 +535,37 @@ python manage.py collectstatic --noinput -v 0 || fail 'collectstatic fehlgeschla
 
 printf '== Kontrollierter Neustart ==\n'
 if [ -n "$SYSTEMD_SERVICE" ]; then
+    check_gunicorn_pid "$pid"
     check_gunicorn_python_environment "$pid"
     systemctl --user restart "$SYSTEMD_SERVICE" || fail 'systemd-Neustart fehlgeschlagen.'
     systemctl --user is-active --quiet "$SYSTEMD_SERVICE" || fail 'Systemd-Dienst ist nach dem Neustart nicht aktiv.'
+    pid=$(systemctl --user show "$SYSTEMD_SERVICE" --property=MainPID --value) || \
+        fail 'Hauptprozess nach dem systemd-Neustart konnte nicht bestimmt werden.'
+    case "$pid" in
+        ''|*[!0-9]*|0) fail "Ungültige Haupt-PID nach dem systemd-Neustart: $pid" ;;
+    esac
+    check_gunicorn_pid "$pid"
+    check_gunicorn_python_environment "$pid"
 elif [ -n "$SUPERVISORD_PROGRAM" ]; then
+    check_gunicorn_pid "$pid"
     check_gunicorn_python_environment "$pid"
     supervisorctl restart "$SUPERVISORD_PROGRAM" || fail 'supervisord-Neustart fehlgeschlagen.'
+    supervisor_status=$(supervisorctl status "$SUPERVISORD_PROGRAM") || \
+        fail 'supervisord-Programm nach dem Neustart nicht erreichbar.'
+    printf '%s\n' "$supervisor_status"
+    pid=$(printf '%s\n' "$supervisor_status" | sed -n 's/.*pid \([0-9][0-9]*\).*/\1/p')
+    case "$pid" in
+        ''|*[!0-9]*|0) fail "PID nach dem supervisord-Neustart konnte nicht bestimmt werden: $SUPERVISORD_PROGRAM" ;;
+    esac
+    check_gunicorn_pid "$pid"
+    check_gunicorn_python_environment "$pid"
 else
     check_gunicorn_pid "$pid"
     check_gunicorn_python_environment "$pid"
     kill -HUP "$pid" || fail 'Gunicorn-Reload fehlgeschlagen.'
     sleep 3
     check_gunicorn_pid "$pid"
+    check_gunicorn_python_environment "$pid"
 fi
 
 http_code='000'

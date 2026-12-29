@@ -56,19 +56,29 @@ class UpdateScriptContractTests(SimpleTestCase):
         self.assertIn('python_path_in_active_venv', self.script)
         self.assertIn('user-lokale Python-Pakete', self.script)
         self.assertIn('MainPID', self.script)
-        self.assertGreaterEqual(self.script.count('check_gunicorn_python_environment "$pid"'), 6)
+        self.assertGreaterEqual(self.script.count('check_gunicorn_python_environment "$pid"'), 9)
         self.assertIn('check_gunicorn_python_environment "$pid"\n    kill -HUP "$pid"', self.script)
+        self.assertIn('python_user_site_path', self.script)
+        self.assertIn('setproctitle', self.script)
 
     def test_update_is_serialized_and_uses_readiness(self):
         self.assertIn('flock -n 9', self.script)
         self.assertIn('http://127.0.0.1:${PORT}/readiness/', self.script)
         self.assertNotIn('/accounts/login/', self.script)
+        self.assertIn('[ -r "/proc/$check_pid/maps" ] ||', self.script)
+        self.assertIn('|| maps_status=$?', self.script)
+        self.assertIn('Prozess-Maps von Gunicorn-Master', self.script)
 
     def test_systemd_is_supported_without_removing_legacy_fallbacks(self):
         self.assertIn('systemctl --user is-active --quiet "$SYSTEMD_SERVICE"', self.script)
         self.assertIn('systemctl --user restart "$SYSTEMD_SERVICE"', self.script)
         self.assertIn('supervisorctl restart "$SUPERVISORD_PROGRAM"', self.script)
         self.assertIn('kill -HUP "$pid"', self.script)
+        self.assertGreaterEqual(self.script.count('check_gunicorn_pid "$pid"'), 9)
+        self.assertGreaterEqual(self.script.count('--property=MainPID --value'), 2)
+        self.assertGreaterEqual(self.script.count('supervisorctl status "$SUPERVISORD_PROGRAM"'), 2)
+        self.assertIn('Hauptprozess nach dem systemd-Neustart', self.script)
+        self.assertIn('PID nach dem supervisord-Neustart', self.script)
 
     def test_install_creates_an_uberspace_user_service(self):
         self.assertIn('SYSTEMD_SERVICE="$SYSTEMD_UNIT"', self.install)

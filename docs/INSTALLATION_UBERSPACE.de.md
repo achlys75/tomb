@@ -232,10 +232,13 @@ Das Skript führt folgende kontrollierte Schritte aus:
 1. Branch, sauberer Arbeitsbaum, venv, Anwendungsprozess und `pg_dump`-Fähigkeit
    prüfen. Vor `git fetch` wird die Python-Umgebung des laufenden Gunicorn-Masters
    mit der aktivierten `VENV_DIR` abgeglichen. Das gilt für PID-, systemd- und
-   supervisord-Betrieb. Bei abweichendem Interpreter, user-lokalen Paketpfaden
+   supervisord-Betrieb. Prozessidentität und Python-Umgebung werden in allen
+   Modi geprüft. Bei abweichendem Interpreter, user-lokalen Paketpfaden
    oder nicht eindeutiger `/proc`-Prüfung bricht das Skript vor Fetch, Backup und
-   Merge ab. Die Prüfung wird vor dem Neustart wiederholt. `flock` verhindert ein
-   zweites gleichzeitiges Update.
+   Merge ab. Die Prüfung wird vor dem Neustart wiederholt. Nach systemd- und
+   supervisord-Neustarts werden die neue PID und ihre Umgebung erneut geprüft,
+   nach einem HUP der bestehende Master. `flock` verhindert ein zweites
+   gleichzeitiges Update.
 2. Mit `git fetch` Remote-Referenzen und Tags aktualisieren. Einen angegebenen
    annotierten Tag vor allen weiteren Änderungen auf einen Commit auflösen und
    seine Zugehörigkeit zum Ziel-Branch prüfen.
@@ -263,7 +266,8 @@ Das Skript führt folgende kontrollierte Schritte aus:
    Übersetzungen und statische Dateien erzeugen.
 8. Den konfigurierten systemd-Benutzerdienst neu starten. Ältere
    supervisord- und PID-Installationen bleiben als explizit konfigurierte
-   Altfälle unterstützt.
+   Altfälle unterstützt. Nach dem Neustart werden Prozessidentität und
+   Python-Umgebung erneut geprüft.
 9. `/readiness/` einschließlich Datenbankzugriff prüfen. Es gibt kein `pkill`
    und keinen automatischen Rollback.
 
@@ -271,6 +275,14 @@ Ein HUP allein aktualisiert nicht die Python-Pakete eines bereits laufenden
 Masters. Bei einem Abbruch der Laufzeitprüfung zuerst den tatsächlichen
 Startbefehl, die Paketbasis und `VENV_DIR` angleichen. Eine abweichende
 produktive Umgebung nicht während einer isolierten Abnahme verändern.
+
+Die argv-Prüfung erkennt Python-user-site-Pfade. Ein Access-Log unter
+`.local/share` ist dagegen kein Paketbefund. Einträge unter `.local` in
+`PYTHONPATH` bleiben unzulässig. `setproctitle` kann den Startbefehl durch einen
+Prozesstitel wie `gunicorn: master [...]` ersetzen. Ist der Interpreter dadurch
+nicht mehr eindeutig ableitbar, bricht das Skript absichtlich ab. Gunicorn für
+ein Update so starten, dass Interpreter und `tomb.wsgi` in den Prozessdaten
+eindeutig bleiben. Readiness allein ersetzt diesen Umgebungsnachweis nicht.
 
 Bei einem Abbruch stoppen, Fehlermeldung, Git-Head, Datenbankstand und
 Backup-Pfad notieren. Nach der Fehlerbehebung denselben Update-Befehl erneut
