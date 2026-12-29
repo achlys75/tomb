@@ -226,13 +226,17 @@ The script performs these controlled steps:
 1. Check the branch, clean working tree, virtual environment, application process,
    and `pg_dump` capabilities. Before `git fetch`, compare the Python environment
    of the running Gunicorn master with the activated `VENV_DIR`. This applies to
-   PID, systemd, and supervisord operation. Process identity and the Python
-   environment are checked in every mode. A different interpreter, user-local
-   package paths, or an inconclusive `/proc` check aborts before fetch, backup,
-   and merge. The check is repeated before restart. After systemd and
-   supervisord restarts, the new PID and its environment are checked again;
-   after HUP, the existing master is checked again. `flock` prevents a second
-   concurrent update.
+   PID, systemd, and supervisord operation. Process identity requires exact argv
+   tokens, the WSGI app immediately after the venv `gunicorn` command or
+   `-m gunicorn`, and a matching worker child process. Missing or unreadable
+   process data, a `ps` error status, an empty environment, missing `PATH` or
+   `HOME`, a different interpreter, user-local package paths, or a changed
+   process generation abort before fetch, backup, and merge. The generation is
+   derived from the kernel boot ID and process start time and detects PID reuse.
+   Identity, environment, and generation are checked before restart and before
+   and after every readiness request. After systemd and supervisord restarts,
+   the new PID is checked as well; after HUP, the existing master generation is
+   checked again. `flock` prevents a second concurrent update.
 2. Update remote references and tags with `git fetch`. Resolve a specified
    annotated tag to a commit and verify its membership in the target branch
    before making any further changes.
@@ -258,8 +262,11 @@ The script performs these controlled steps:
    and static files.
 8. Restart the configured systemd user service. Legacy supervisord and PID
    installations remain supported only when explicitly configured. Process
-   identity and the Python environment are checked again after the restart.
-9. Check `/readiness/`, including database access. There is no `pkill` and no
+   identity, Python environment, and process generation are checked again after
+   the restart.
+9. Check `/readiness/`, including database access. Identity, environment, and
+   generation are checked before and after every request. A state change after
+   the final check cannot be excluded atomically. There is no `pkill` and no
    automatic rollback.
 
 A HUP alone does not update the Python packages of an already running master.
@@ -267,13 +274,24 @@ If the runtime check aborts, first align the actual start command, package base,
 and `VENV_DIR`. Do not change a divergent production environment during an
 isolated acceptance run.
 
-The argv check recognizes Python user-site paths. An access log under
-`.local/share` is not a package finding. Entries under `.local` in `PYTHONPATH`
-remain prohibited. `setproctitle` can replace the start command with a process
-title such as `gunicorn: master [...]`. If the interpreter can no longer be
-resolved unambiguously, the script aborts intentionally. Start Gunicorn for an
-update so that the interpreter and `tomb.wsgi` remain unambiguous in the process
-data. Readiness alone does not prove the Python environment.
+The identity check evaluates individual argv tokens. `tomb.wsgi` or
+`tomb.wsgi:application` must immediately follow the Gunicorn command from the
+activated venv or `-m gunicorn`; options come afterwards. Other argument orders
+are rejected fail-closed. Because master and worker can have identical argv
+without `setproctitle`, a matching worker child process must also be present.
+
+The argv and maps checks recognize actual Python user-site paths. An access log
+or another non-package file under `.local/share` is not a package finding.
+Entries under `.local` in `PYTHONPATH` remain prohibited. An empty process
+environment, missing `PATH` or `HOME`, or a `ps` error status aborts.
+`VIRTUAL_ENV` and `PYTHONPATH` may be absent with an absolute interpreter from
+the activated venv.
+
+`setproctitle` can replace the start command with a process title such as
+`gunicorn: master [...]`. If the interpreter can no longer be resolved
+unambiguously, the script aborts intentionally. Start Gunicorn for an update so
+that the interpreter and `tomb.wsgi` remain unambiguous in the process data.
+Readiness alone does not prove the Python environment.
 
 On failure, stop and record the error, Git head, database state, and backup path.
 After fixing the error, rerun the same update command. Use the restoration
