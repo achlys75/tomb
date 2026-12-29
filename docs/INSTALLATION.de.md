@@ -80,7 +80,9 @@ python manage.py runserver
 ## Produktion (Gunicorn)
 
 ```bash
-gunicorn tomb.wsgi:application --bind 0.0.0.0:8001 --daemon
+source venv/bin/activate
+export PYTHONNOUSERSITE=1
+python -m gunicorn tomb.wsgi:application --bind 0.0.0.0:8001 --daemon
 ```
 
 ## Modelle

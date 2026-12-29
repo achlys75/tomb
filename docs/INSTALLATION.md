@@ -80,7 +80,9 @@ Open http://localhost:8000 in your browser.
 ## Production (Gunicorn)
 
 ```bash
-gunicorn tomb.wsgi:application --bind 0.0.0.0:8001 --daemon
+source venv/bin/activate
+export PYTHONNOUSERSITE=1
+python -m gunicorn tomb.wsgi:application --bind 0.0.0.0:8001 --daemon
 ```
 
 For Uberspace see [INSTALLATION_UBERSPACE.md](INSTALLATION_UBERSPACE.md).

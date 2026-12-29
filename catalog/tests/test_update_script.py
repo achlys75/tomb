@@ -127,3 +127,12 @@ class UpdateScriptContractTests(SimpleTestCase):
         self.assertIn('systemctl --user enable --now $SYSTEMD_UNIT', self.install)
         self.assertIn('python -m pip check', self.install)
         self.assertIn('Systemd-Dienstdatei existiert bereits', self.install)
+        self.assertIn('Environment=PYTHONNOUSERSITE=1', self.install)
+        self.assertIn(
+            'ExecStart=$APP_DIR/venv/bin/python -m gunicorn tomb.wsgi:application',
+            self.install,
+        )
+        self.assertNotIn(
+            'ExecStart=$APP_DIR/venv/bin/gunicorn tomb.wsgi:application',
+            self.install,
+        )

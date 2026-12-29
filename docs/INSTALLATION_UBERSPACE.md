@@ -157,8 +157,9 @@ as described in the Uberspace guide. This command also starts and enables it:
 
 ```bash
 uberspace service add tomb \
-  "$HOME/tomb/venv/bin/gunicorn tomb.wsgi:application --bind 0.0.0.0:8001 --workers 2" \
+  "$HOME/tomb/venv/bin/python -m gunicorn tomb.wsgi:application --bind 0.0.0.0:8001 --workers 2" \
   --workdir "$HOME/tomb" \
+  --directive Environment=PYTHONNOUSERSITE=1 \
   --directive Restart=always --directive RestartSec=5
 ```
 
@@ -167,8 +168,16 @@ For an installation without systemd, start Gunicorn with a PID file instead:
 ```bash
 cd ~/tomb
 source venv/bin/activate
-gunicorn tomb.wsgi:application --bind 0.0.0.0:8001 --daemon --pid "$HOME/tomb/gunicorn.pid"
+export PYTHONNOUSERSITE=1
+python -m gunicorn tomb.wsgi:application --bind 0.0.0.0:8001 --daemon --pid "$HOME/tomb/gunicorn.pid"
 ```
+
+The start deliberately uses the activated venv's Python interpreter and
+`-m gunicorn`. The update rejects direct execution of `venv/bin/gunicorn`,
+because argv0 is then not an unambiguous Python interpreter.
+`PYTHONNOUSERSITE=1` must be visible in the environment of the master and every
+worker. For an existing installation, adjust the service or start configuration
+accordingly and restart the service in a controlled manner before updating.
 
 Uberspace 8 uses systemd user services, not supervisord. Legacy supervisord
 configurations are supported by the update script only as a fallback.
@@ -226,18 +235,22 @@ The script performs these controlled steps:
 1. Check the branch, clean working tree, virtual environment, application process,
    and `pg_dump` capabilities. Before `git fetch`, compare the Python environment
    of the running Gunicorn master with the activated `VENV_DIR`. This applies to
-   PID, systemd, and supervisord operation. Process identity requires exact argv
-   tokens, the WSGI app immediately after the venv `gunicorn` command or
-   `-m gunicorn`, and a matching worker child process. Missing or unreadable
-   process data, a `ps` error status, an empty environment, missing `PATH` or
-   `HOME`, a different interpreter, user-local package paths, or a changed
-   process generation abort before fetch, backup, and merge. The generation is
-   derived from the kernel boot ID and process start time and detects PID reuse.
-   Identity, environment, and generation are checked before restart, before
-   every readiness request, and again after HTTP 200. After systemd and
-   supervisord restarts, the new PID is checked as well; after HUP, the existing
-   master generation is checked again. `flock` prevents a second concurrent
-   update.
+   PID, systemd, and supervisord operation. Only
+   `venv/bin/python venv/bin/gunicorn tomb.wsgi:application` and
+   `venv/bin/python -m gunicorn tomb.wsgi:application` are accepted, with
+   options only after the app. Helper scripts, option values, and direct
+   Gunicorn starter scripts do not count as an invocation. argv0 must be
+   provably identical to `venv/bin/python` by path and inode. Every worker child
+   undergoes the same identity, interpreter, and environment checks as the
+   master. A different interpreter or `VIRTUAL_ENV`, missing
+   `PYTHONNOUSERSITE=1`, user-local package paths, a `ps` error status, an empty
+   environment, missing `PATH` or `HOME`, or ambiguous `/proc` data abort before
+   fetch, backup, merge, and restart. The generation is derived from the kernel
+   boot ID and a numeric process start time and detects PID reuse. Identity,
+   environment, and generation are checked before restart, before every
+   readiness request, and again after HTTP 200. After systemd and supervisord
+   restarts, the new PID is checked as well; after HUP, the existing master
+   generation is checked again. `flock` prevents a second concurrent update.
 2. Update remote references and tags with `git fetch`. Resolve a specified
    annotated tag to a commit and verify its membership in the target branch
    before making any further changes.
@@ -265,16 +278,18 @@ The script performs these controlled steps:
    installations remain supported only when explicitly configured. After the
    restart or HUP, up to ten runtime checks run one second apart. For systemd
    and supervisord, the service PID is read again on every attempt. Identity,
-   Python environment, and generation must all match in the same attempt; the
-   acceptance criteria are not relaxed. Systemd and supervisord restarts must
+   Python environment, and generation must all match in the same attempt. The
+   generation is read again after the identity and environment checks. A change
+   causes another attempt, never success with a stale token. The acceptance
+   criteria are not relaxed. Systemd and supervisord restarts must
    produce a new generation, while HUP must preserve the existing master
    generation. After ten failed attempts, the original checks run without error
    suppression and abort fail-closed with the concrete error. The subsequent
    readiness rechecks remain in place.
 9. Check `/readiness/`, including database access. Identity, environment, and
-   generation are checked before every request and again after HTTP 200. A
-   state change after the final check cannot be excluded atomically. There is no
-   `pkill` and no automatic rollback.
+   generation are checked before every request and again after HTTP 200.
+   Residual risk R-01: a state change after the final check still cannot be
+   excluded atomically. There is no `pkill` and no automatic rollback.
 
 The retry attempts bridge startup phases in which MainPID has changed but argv,
 the worker child process, or other process data are not fully visible yet. A
@@ -286,18 +301,27 @@ If the runtime check aborts, first align the actual start command, package base,
 and `VENV_DIR`. Do not change a divergent production environment during an
 isolated acceptance run.
 
-The identity check evaluates individual argv tokens. `tomb.wsgi` or
-`tomb.wsgi:application` must immediately follow the Gunicorn command from the
-activated venv or `-m gunicorn`; options come afterwards. Other argument orders
-are rejected fail-closed. Because master and worker can have identical argv
-without `setproctitle`, a matching worker child process must also be present.
+The identity check evaluates the position of individual argv tokens, not a
+substring of the whole command line. argv0 must match `python`,
+`python<major>`, or `python<major>.<minor>` and must be confirmed as
+`venv/bin/python` by the environment check.
+For the script form, argv1 must exactly match the activated venv's Gunicorn
+script. For the module form, argv1 must be `-m` and argv2 must be `gunicorn`.
+`tomb.wsgi` or `tomb.wsgi:application` must immediately follow. Helper scripts,
+Python options before the invocation, app names used as option values, and
+direct starter scripts as argv0 are rejected fail-closed. Because master and
+worker can have identical argv without `setproctitle`, at least one worker child
+process must be present. Every existing worker additionally undergoes the same
+interpreter and environment checks as the master.
 
 The argv and maps checks recognize actual Python user-site paths. An access log
 or another non-package file under `.local/share` is not a package finding.
 Entries under `.local` in `PYTHONPATH` remain prohibited. An empty process
-environment, missing `PATH` or `HOME`, or a `ps` error status aborts.
-`VIRTUAL_ENV` and `PYTHONPATH` may be absent with an absolute interpreter from
-the activated venv.
+environment, missing `PATH` or `HOME`, missing or different
+`PYTHONNOUSERSITE=1`, or a `ps` error status aborts. `VIRTUAL_ENV` and
+`PYTHONPATH` may be absent with an absolute interpreter from the activated
+venv. The process start time in the generation token must contain digits only;
+empty, negative, and nonnumeric values are rejected.
 
 `setproctitle` can replace the start command with a process title such as
 `gunicorn: master [...]`. If the interpreter can no longer be resolved

@@ -160,7 +160,8 @@ Description=TOMB Gunicorn
 Type=simple
 WorkingDirectory=$APP_DIR
 Environment=PYTHONUNBUFFERED=1
-ExecStart=$APP_DIR/venv/bin/gunicorn tomb.wsgi:application --bind 0.0.0.0:$PORT --workers 2 --access-logfile - --error-logfile -
+Environment=PYTHONNOUSERSITE=1
+ExecStart=$APP_DIR/venv/bin/python -m gunicorn tomb.wsgi:application --bind 0.0.0.0:$PORT --workers 2 --access-logfile - --error-logfile -
 Restart=always
 RestartSec=5
 
