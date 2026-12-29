@@ -231,10 +231,11 @@ The script performs these controlled steps:
 3. Verify fast-forward ancestry from the current head to the exact target commit.
    A wrong tag, version mismatch, or missing ancestry aborts before backup,
    merge, package installation, and process changes.
-4. After the first `yes`, back up the public database schema using the
-   consistent `pg_dump` snapshot to `~/backups/tomb/`. Validate gzip
-   integrity, content, and the dump completion
-   marker. A `.meta` sidecar records source commit, target commit, tag, and time.
+4. After the first `yes`, fingerprint the migration state and back up the public
+   database schema using the consistent `pg_dump` snapshot to `~/backups/tomb/`.
+   Validate gzip integrity, content, and the dump completion marker. A `.meta`
+   sidecar records source commit, target commit, tag, time, and the migration
+   fingerprint.
 5. Check out only the verified commit with
    `git merge --ff-only "$TARGET_COMMIT"`. There is no `git pull` and no
    automatic stash.
@@ -254,13 +255,23 @@ guide and sidecar metadata before any manual rollback. An interruption after
 the merge is not automatically atomic; Git, Python, and database states can
 then differ.
 
+For a rerun, the script creates `.tomb-update-state` in the configured
+`BACKUP_DIR` after the first confirmation, by default
+`~/backups/tomb/.tomb-update-state`. It records the original `SOURCE_COMMIT`,
+the update target, and the migration fingerprint. On a subsequent run, the
+commit is used only when the current fingerprint matches the saved source state
+or the current code verifiably matches an already migrated database. Otherwise,
+the script aborts before creating a backup. Do not delete this file after an
+interruption; it is removed automatically after a successful update.
+
 ## Backup restoration
 
 The update backup contains only the `public` schema, including the
 `django_migrations` table. It does not contain `.env`, the virtual environment,
 uploaded media, or a complete server backup. The `<backup>.sql.gz.meta` file
 uses `SOURCE_COMMIT` to identify the code matching the backed-up data and
-`TARGET_COMMIT` to identify the planned update target.
+`TARGET_COMMIT` to identify the planned update target. `SOURCE_MIGRATIONS_SHA256`
+records the corresponding migration state and supports verification after a rerun.
 
 On Uberspace, the automatically installed PostGIS objects are excluded from the
 dump following the official backup guide. The target database must therefore

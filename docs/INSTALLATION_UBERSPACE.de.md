@@ -237,11 +237,12 @@ Das Skript führt folgende kontrollierte Schritte aus:
 3. Die Fast-Forward-Ahnenschaft vom aktuellen Head zum exakten Ziel-Commit
    prüfen. Bei falschem Tag, abweichender Version oder fehlender Ahnenschaft
    bricht das Skript vor Backup, Merge, Paketinstallation und Prozessänderung ab.
-4. Nach der ersten Eingabe von `yes` das öffentliche Datenbankschema anhand des
-   konsistenten `pg_dump`-Snapshots nach `~/backups/tomb/` sichern.
-   gzip-Integrität, Inhalt und Dump-Endmarkierung
+4. Nach der ersten Eingabe von `yes` einen Fingerprint des Migrationsstands
+   erzeugen und das öffentliche Datenbankschema anhand des konsistenten
+   `pg_dump`-Snapshots nach
+   `~/backups/tomb/` sichern. gzip-Integrität, Inhalt und Dump-Endmarkierung
    werden geprüft. Eine Sidecar-Datei `.meta` speichert Quell-Commit, Ziel-Commit,
-   Tag und Zeitpunkt.
+   Tag, Zeitpunkt und den Migrations-Fingerprint.
 5. Mit `git merge --ff-only "$TARGET_COMMIT"` ausschließlich den geprüften Commit
    übernehmen. Es gibt kein `git pull` und kein automatisches Stashen.
 6. Bei jedem Lauf die Requirements installieren und mit `pip check` prüfen. Ein
@@ -261,13 +262,25 @@ ausführen. Vor einem manuellen Rollback die Wiederherstellungsanleitung und die
 Sidecar-Metadaten verwenden. Ein Abbruch nach dem Merge ist nicht automatisch
 atomar; Git-, Python- und Datenbankstand können dann unterschiedlich sein.
 
+Für einen Wiederanlauf legt das Skript nach der ersten Bestätigung die Datei
+`.tomb-update-state` im konfigurierten `BACKUP_DIR` an, standardmäßig also
+`~/backups/tomb/.tomb-update-state`. Sie enthält den ursprünglichen
+`SOURCE_COMMIT`, das Update-Ziel und den Fingerprint des damaligen
+Migrationsstands. Bei einem erneuten Lauf wird der Commit nur übernommen, wenn
+der aktuelle Fingerprint zum gespeicherten Quellstand passt oder der aktuelle
+Code nachweisbar zur bereits migrierten Datenbank passt. Andernfalls bricht das
+Skript vor dem Backup ab. Die Datei nach einem Abbruch nicht löschen; nach einem
+erfolgreichen Update wird sie automatisch entfernt.
+
 ## Backup-Wiederherstellung
 
 Das Update-Backup enthält nur das `public`-Schema einschließlich der
 `django_migrations`-Tabelle. Es enthält keine `.env`, keine virtuelle Umgebung,
 keine hochgeladenen Medien und keinen vollständigen Server-Backup. Die Datei
 `<backup>.sql.gz.meta` nennt mit `SOURCE_COMMIT` den Code-Stand der gesicherten
-Daten und mit `TARGET_COMMIT` das geplante Update-Ziel.
+Daten und mit `TARGET_COMMIT` das geplante Update-Ziel. `SOURCE_MIGRATIONS_SHA256`
+dokumentiert den zugehörigen Migrationsstand und unterstützt die Prüfung nach
+einem Wiederanlauf.
 
 Auf Uberspace sind die automatisch installierten PostGIS-Objekte gemäß der
 dortigen Backup-Anleitung vom Dump ausgenommen. Die Zieldatenbank muss diese

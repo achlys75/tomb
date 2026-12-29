@@ -34,6 +34,12 @@ class UpdateScriptContractTests(SimpleTestCase):
         self.assertIn('SOURCE_COMMIT=%s\\nTARGET_COMMIT=%s\\nTARGET_TAG=%s', self.script)
         self.assertIn('BACKUP_META="${BACKUP_FILE}.meta"', self.script)
         self.assertIn('PostgreSQL database dump complete', self.script)
+        self.assertIn('UPDATE_STATE_FILE="${UPDATE_STATE_FILE:-$BACKUP_DIR/.tomb-update-state}"', self.script)
+        self.assertIn('SOURCE_MIGRATIONS_SHA256', self.script)
+        self.assertIn('SOURCE_COMMIT="$SAVED_SOURCE_COMMIT"', self.script)
+        self.assertIn('"$SOURCE_COMMIT" "$TARGET_COMMIT" "$TARGET_TAG"', self.script)
+        self.assertNotIn('"$OLD_HEAD" "$TARGET_COMMIT" "$TARGET_TAG"', self.script)
+        self.assertIn('rm -f "$UPDATE_STATE_FILE"', self.script)
 
     def test_every_run_reinstalls_and_checks_requirements(self):
         self.assertIn('python -m pip install -r "$APP_DIR/requirements.txt"', self.script)

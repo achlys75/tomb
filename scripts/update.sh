@@ -39,6 +39,7 @@ TARGET_BRANCH="${TARGET_BRANCH:-${GIT_BRANCH:-main}}"
 TARGET_TAG="${TARGET_TAG:-}"
 PORT="${PORT:-8001}"
 BACKUP_DIR="${BACKUP_DIR:-$HOME/backups/tomb}"
+UPDATE_STATE_FILE="${UPDATE_STATE_FILE:-$BACKUP_DIR/.tomb-update-state}"
 PID_FILE="${PID_FILE:-$APP_DIR/gunicorn.pid}"
 SYSTEMD_SERVICE="${SYSTEMD_SERVICE:-}"
 SUPERVISORD_PROGRAM="${SUPERVISORD_PROGRAM:-}"
@@ -75,6 +76,31 @@ check_gunicorn_pid() {
         *gunicorn*tomb.wsgi*) ;;
         *) fail "PID $check_pid gehört nicht zu einem erkennbaren TOMB-Gunicorn-Master." ;;
     esac
+}
+
+# Der Fingerprint identifiziert den angewendeten Migrationsstand ohne Zeitstempel
+# oder Dateninhalte. Er erlaubt einen Wiederanlauf nur mit nachweisbar passendem
+# Quell-Commit und verhindert eine falsche Restore-Zuordnung.
+migration_fingerprint() {
+    python - <<'PY'
+import hashlib
+import json
+import os
+
+os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'tomb.settings')
+import django
+django.setup()
+from django.db import connection
+
+with connection.cursor() as cursor:
+    if 'django_migrations' not in connection.introspection.table_names(cursor):
+        print('NO_MIGRATIONS_TABLE')
+    else:
+        cursor.execute('SELECT app, name FROM django_migrations ORDER BY app, name')
+        rows = cursor.fetchall()
+        payload = json.dumps(rows, ensure_ascii=False, separators=(',', ':')).encode('utf-8')
+        print(hashlib.sha256(payload).hexdigest())
+PY
 }
 
 if [ -n "$SYSTEMD_SERVICE" ] && [ -n "$SUPERVISORD_PROGRAM" ]; then
@@ -137,6 +163,62 @@ read -r -p "Backup und Update auf genau $TARGET_COMMIT ausführen? (yes/no) " an
 
 printf '== Datenbank-Backup ==\n'
 mkdir -p "$BACKUP_DIR"
+
+# Vor jedem Backup den tatsaechlichen Migrationsstand feststellen. Bei einem
+# Wiederanlauf nach einem Abbruch kann HEAD bereits dem Ziel entsprechen, waehrend
+# die Datenbank noch den alten Stand hat. Dann darf SOURCE_COMMIT nicht einfach
+# aus HEAD abgeleitet werden.
+if ! CURRENT_MIGRATIONS_SHA256=$(migration_fingerprint); then
+    fail 'Migrationstand der Datenbank konnte nicht gelesen werden.'
+fi
+SOURCE_COMMIT="$OLD_HEAD"
+SOURCE_MIGRATIONS_SHA256="$CURRENT_MIGRATIONS_SHA256"
+
+if [ -f "$UPDATE_STATE_FILE" ]; then
+    SAVED_SOURCE_COMMIT=$(sed -n 's/^SOURCE_COMMIT=//p' "$UPDATE_STATE_FILE")
+    SAVED_TARGET_COMMIT=$(sed -n 's/^TARGET_COMMIT=//p' "$UPDATE_STATE_FILE")
+    SAVED_SOURCE_MIGRATIONS_SHA256=$(sed -n 's/^SOURCE_MIGRATIONS_SHA256=//p' "$UPDATE_STATE_FILE")
+    [ -n "$SAVED_SOURCE_COMMIT" ] && [ -n "$SAVED_TARGET_COMMIT" ] && \
+        [ -n "$SAVED_SOURCE_MIGRATIONS_SHA256" ] || \
+        fail 'Gespeicherter Update-Zustand ist unvollständig.'
+    [ "$SAVED_TARGET_COMMIT" = "$TARGET_COMMIT" ] || \
+        fail 'Gespeicherter Update-Zustand gehört zu einem anderen Ziel. Manuelle Prüfung erforderlich.'
+    git rev-parse --verify "${SAVED_SOURCE_COMMIT}^{commit}" >/dev/null 2>&1 || \
+        fail 'Gespeicherter SOURCE_COMMIT ist nicht auflösbar.'
+    git merge-base --is-ancestor "$SAVED_SOURCE_COMMIT" "$TARGET_COMMIT" || \
+        fail 'Gespeicherter SOURCE_COMMIT gehört nicht zum Update-Pfad.'
+
+    if [ "$CURRENT_MIGRATIONS_SHA256" = "$SAVED_SOURCE_MIGRATIONS_SHA256" ]; then
+        # Die Datenbank ist seit dem ersten Backup unverändert. Der gespeicherte
+        # Quell-Commit bleibt deshalb die korrekte Restore-Zuordnung.
+        SOURCE_COMMIT="$SAVED_SOURCE_COMMIT"
+        SOURCE_MIGRATIONS_SHA256="$SAVED_SOURCE_MIGRATIONS_SHA256"
+    elif [ "$OLD_HEAD" = "$TARGET_COMMIT" ] && python manage.py migrate --check >/dev/null 2>&1; then
+        # Nach einer bereits erfolgten Migration passt der aktuelle Code wieder
+        # zur Datenbank. Ein späterer Abbruch darf dann nicht den alten Quellstand
+        # für ein neues Backup verwenden.
+        SOURCE_COMMIT="$OLD_HEAD"
+    else
+        fail 'Datenbankstand ist weder dem gespeicherten Quellstand noch dem aktuellen Code eindeutig zuordenbar. Kein Backup mit unsicherer Restore-Zuordnung erstellt.'
+    fi
+else
+    # Auch ohne Zustandsdatei niemals einen offensichtlich inkompatiblen
+    # Code-/Datenbankstand als Restore-Quelle ausgeben. Das schützt auch einen
+    # Wiederanlauf, der bereits mit einer älteren Skriptversion begonnen wurde.
+    if ! python manage.py migrate --check >/dev/null 2>&1; then
+        fail 'Aktueller Code und Datenbankstand passen nicht zusammen. Vor dem Backup ist eine manuelle Prüfung erforderlich.'
+    fi
+fi
+
+# Der Zustand liegt außerhalb des Worktrees und überlebt einen Abbruch. Das
+# atomare Ersetzen verhindert eine halb geschriebene Zustandsdatei.
+printf 'SOURCE_COMMIT=%s\nTARGET_COMMIT=%s\nTARGET_TAG=%s\nSOURCE_MIGRATIONS_SHA256=%s\n' \
+    "$SOURCE_COMMIT" "$TARGET_COMMIT" "$TARGET_TAG" "$SOURCE_MIGRATIONS_SHA256" \
+    > "${UPDATE_STATE_FILE}.$$"
+chmod 600 "${UPDATE_STATE_FILE}.$$"
+mv -f "${UPDATE_STATE_FILE}.$$" "$UPDATE_STATE_FILE"
+printf 'Backup-Quelle: %s\n' "$SOURCE_COMMIT"
+
 BACKUP_FILE="$BACKUP_DIR/tomb_$(date +%Y%m%d_%H%M%S)_$$.sql.gz"
 BACKUP_META="${BACKUP_FILE}.meta"
 # Django liest .env selbst. So werden dieselben DB-Parameter wie in der
@@ -228,9 +310,9 @@ if ! gzip -t "$BACKUP_FILE" || [ ! -s "$BACKUP_FILE" ] || [ "$(gzip -dc "$BACKUP
     BACKUP_META=''
     fail 'Backup ist nicht lesbar oder leer. Die Datei wurde entfernt.'
 fi
-printf 'SOURCE_COMMIT=%s\nTARGET_COMMIT=%s\nTARGET_TAG=%s\nCREATED_AT_UTC=%s\nPG_DUMP_VERSION=%s\n' \
-    "$OLD_HEAD" "$TARGET_COMMIT" "$TARGET_TAG" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$pg_dump_version" \
-    > "$BACKUP_META"
+printf 'SOURCE_COMMIT=%s\nTARGET_COMMIT=%s\nTARGET_TAG=%s\nCREATED_AT_UTC=%s\nPG_DUMP_VERSION=%s\nSOURCE_MIGRATIONS_SHA256=%s\n' \
+    "$SOURCE_COMMIT" "$TARGET_COMMIT" "$TARGET_TAG" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$pg_dump_version" \
+    "$SOURCE_MIGRATIONS_SHA256" > "$BACKUP_META"
 chmod 600 "$BACKUP_FILE" "$BACKUP_META"
 printf 'Backup OK: %s\nMetadaten: %s\n' "$BACKUP_FILE" "$BACKUP_META"
 
@@ -303,4 +385,5 @@ printf 'Readiness HTTP: %s\n' "$http_code"
 printf '== Abschluss ==\n'
 git describe --tags --exact-match HEAD 2>/dev/null || git rev-parse --short HEAD
 [ -z "$(git status --porcelain)" ] || fail 'Nach dem Update gibt es unerwartete Git-Änderungen.'
+rm -f "$UPDATE_STATE_FILE"
 printf 'Update abgeschlossen. Backup: %s\n' "$BACKUP_FILE"
