@@ -82,25 +82,49 @@ check_gunicorn_pid() {
 # oder Dateninhalte. Er erlaubt einen Wiederanlauf nur mit nachweisbar passendem
 # Quell-Commit und verhindert eine falsche Restore-Zuordnung.
 migration_fingerprint() {
-    python - <<'PY'
+    python - "${1:-}" <<'PY'
 import hashlib
 import json
 import os
+import sys
 
 os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'tomb.settings')
 import django
 django.setup()
 from django.db import connection
+from django.db.migrations.loader import MigrationLoader
+
+exact = len(sys.argv) > 1 and sys.argv[1] == '--exact'
+loader = MigrationLoader(connection, load=False)
+loader.load_disk()
+known_migrations = set(loader.disk_migrations)
 
 with connection.cursor() as cursor:
     if 'django_migrations' not in connection.introspection.table_names(cursor):
-        print('NO_MIGRATIONS_TABLE')
-    else:
-        cursor.execute('SELECT app, name FROM django_migrations ORDER BY app, name')
-        rows = cursor.fetchall()
-        payload = json.dumps(rows, ensure_ascii=False, separators=(',', ':')).encode('utf-8')
-        print(hashlib.sha256(payload).hexdigest())
+        raise RuntimeError('django_migrations-Tabelle fehlt.')
+    cursor.execute('SELECT app, name FROM django_migrations ORDER BY app, name')
+    rows = cursor.fetchall()
+    applied_migrations = set(rows)
+    unknown_migrations = sorted(applied_migrations - known_migrations)
+    if unknown_migrations:
+        formatted = ', '.join(f'{app}.{name}' for app, name in unknown_migrations)
+        raise RuntimeError(f'Unbekannte angewendete Migrationen: {formatted}')
+    if exact:
+        missing_migrations = sorted(known_migrations - applied_migrations)
+        if missing_migrations:
+            formatted = ', '.join(f'{app}.{name}' for app, name in missing_migrations)
+            raise RuntimeError(f'Nicht angewendete Migrationen: {formatted}')
+    payload = json.dumps(rows, ensure_ascii=False, separators=(',', ':')).encode('utf-8')
+    print(hashlib.sha256(payload).hexdigest())
 PY
+}
+
+# migrate --check allein ignoriert unbekannte angewendete Migrationen. Für die
+# Annahme des aktuellen Codes müssen daher beide Richtungen der Migrationsmenge
+# sowie der Django-eigene Check übereinstimmen.
+current_code_matches_database() {
+    migration_fingerprint --exact >/dev/null 2>&1 &&
+        python manage.py migrate --check >/dev/null 2>&1
 }
 
 if [ -n "$SYSTEMD_SERVICE" ] && [ -n "$SUPERVISORD_PROGRAM" ]; then
@@ -193,7 +217,7 @@ if [ -f "$UPDATE_STATE_FILE" ]; then
         # Quell-Commit bleibt deshalb die korrekte Restore-Zuordnung.
         SOURCE_COMMIT="$SAVED_SOURCE_COMMIT"
         SOURCE_MIGRATIONS_SHA256="$SAVED_SOURCE_MIGRATIONS_SHA256"
-    elif [ "$OLD_HEAD" = "$TARGET_COMMIT" ] && python manage.py migrate --check >/dev/null 2>&1; then
+    elif [ "$OLD_HEAD" = "$TARGET_COMMIT" ] && current_code_matches_database; then
         # Nach einer bereits erfolgten Migration passt der aktuelle Code wieder
         # zur Datenbank. Ein späterer Abbruch darf dann nicht den alten Quellstand
         # für ein neues Backup verwenden.
@@ -205,8 +229,8 @@ else
     # Auch ohne Zustandsdatei niemals einen offensichtlich inkompatiblen
     # Code-/Datenbankstand als Restore-Quelle ausgeben. Das schützt auch einen
     # Wiederanlauf, der bereits mit einer älteren Skriptversion begonnen wurde.
-    if ! python manage.py migrate --check >/dev/null 2>&1; then
-        fail 'Aktueller Code und Datenbankstand passen nicht zusammen. Vor dem Backup ist eine manuelle Prüfung erforderlich.'
+    if ! current_code_matches_database; then
+        fail 'Aktueller Code und Datenbankstand passen nicht exakt zusammen. Vor dem Backup ist eine manuelle Prüfung erforderlich.'
     fi
 fi
 
@@ -356,7 +380,7 @@ read -r -p 'Prechecks geprüft? Migration und Neustart jetzt ausführen? (yes/no
 
 printf '== Migrationen und statische Dateien ==\n'
 python manage.py migrate || fail 'Migration fehlgeschlagen.'
-python manage.py migrate --check || fail 'Es bleiben ausstehende Migrationen.'
+current_code_matches_database || fail 'Migrationstand entspricht nicht exakt dem aktuellen Code.'
 python manage.py compilemessages || fail 'compilemessages fehlgeschlagen.'
 python manage.py collectstatic --noinput -v 0 || fail 'collectstatic fehlgeschlagen.'
 

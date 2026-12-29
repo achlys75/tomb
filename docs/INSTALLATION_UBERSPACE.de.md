@@ -240,9 +240,15 @@ Das Skript führt folgende kontrollierte Schritte aus:
 4. Nach der ersten Eingabe von `yes` einen Fingerprint des Migrationsstands
    erzeugen und das öffentliche Datenbankschema anhand des konsistenten
    `pg_dump`-Snapshots nach
-   `~/backups/tomb/` sichern. gzip-Integrität, Inhalt und Dump-Endmarkierung
-   werden geprüft. Eine Sidecar-Datei `.meta` speichert Quell-Commit, Ziel-Commit,
-   Tag, Zeitpunkt und den Migrations-Fingerprint.
+   `~/backups/tomb/` sichern. Dabei werden unbekannte angewendete
+   Migrationen abgelehnt. Für die Annahme, dass Code und Datenbank
+   zusammenpassen, müssen außerdem alle im Code bekannten Migrationen
+   angewendet sein und `migrate --check` erfolgreich sein. `migrate --check`
+   allein reicht nicht, weil Django unbekannte angewendete Einträge ignoriert.
+   Ein mehrdeutiger Stand bricht vor einem neuen Backup ab; eine vorhandene
+   Zustandsdatei bleibt dabei erhalten. gzip-Integrität, Inhalt und
+   Dump-Endmarkierung werden geprüft. Eine Sidecar-Datei `.meta` speichert
+   Quell-Commit, Ziel-Commit, Tag, Zeitpunkt und den Migrations-Fingerprint.
 5. Mit `git merge --ff-only "$TARGET_COMMIT"` ausschließlich den geprüften Commit
    übernehmen. Es gibt kein `git pull` und kein automatisches Stashen.
 6. Bei jedem Lauf die Requirements installieren und mit `pip check` prüfen. Ein
@@ -270,7 +276,11 @@ Migrationsstands. Bei einem erneuten Lauf wird der Commit nur übernommen, wenn
 der aktuelle Fingerprint zum gespeicherten Quellstand passt oder der aktuelle
 Code nachweisbar zur bereits migrierten Datenbank passt. Andernfalls bricht das
 Skript vor dem Backup ab. Die Datei nach einem Abbruch nicht löschen; nach einem
-erfolgreichen Update wird sie automatisch entfernt.
+erfolgreichen Update wird sie automatisch entfernt. Die Prüfung ist bewusst
+fail-closed: TOMB verwendet derzeit keine Squashes oder Replacements. Werden
+solche später eingeführt oder Migrationseinträge manuell verändert, ist die
+Prüfung vor der Freigabe anzupassen und gesondert zu testen; bis dahin bricht
+das Skript lieber sicher ab, als ein Backup falsch zuzuordnen.
 
 ## Backup-Wiederherstellung
 

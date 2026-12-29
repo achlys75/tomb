@@ -233,9 +233,13 @@ The script performs these controlled steps:
    merge, package installation, and process changes.
 4. After the first `yes`, fingerprint the migration state and back up the public
    database schema using the consistent `pg_dump` snapshot to `~/backups/tomb/`.
-   Validate gzip integrity, content, and the dump completion marker. A `.meta`
-   sidecar records source commit, target commit, tag, time, and the migration
-   fingerprint.
+   Unknown applied migrations are rejected. Before treating the code and
+   database as matching, all migrations known to the code must also be applied
+   and `migrate --check` must succeed. `migrate --check` alone is insufficient
+   because Django ignores unknown applied entries. An ambiguous state aborts
+   before a new backup and preserves an existing state file. Validate gzip
+   integrity, content, and the dump completion marker. A `.meta` sidecar records
+   source commit, target commit, tag, time, and the migration fingerprint.
 5. Check out only the verified commit with
    `git merge --ff-only "$TARGET_COMMIT"`. There is no `git pull` and no
    automatic stash.
@@ -262,7 +266,11 @@ the update target, and the migration fingerprint. On a subsequent run, the
 commit is used only when the current fingerprint matches the saved source state
 or the current code verifiably matches an already migrated database. Otherwise,
 the script aborts before creating a backup. Do not delete this file after an
-interruption; it is removed automatically after a successful update.
+interruption; it is removed automatically after a successful update. This check
+is deliberately fail-closed: TOMB currently uses no squashes or replacements.
+If those are introduced later or migration entries are changed manually, the
+check must be adapted and tested separately before approval; until then the
+script aborts safely rather than assigning a backup to the wrong source.
 
 ## Backup restoration
 
