@@ -50,6 +50,14 @@ class UpdateScriptContractTests(SimpleTestCase):
         self.assertIn('python -m pip check', self.script)
         self.assertNotIn('Requirements unverändert', self.script)
         self.assertNotIn('git diff --quiet "$OLD_HEAD" HEAD -- requirements.txt', self.script)
+        runtime_check = self.script.index('check_gunicorn_python_environment "$pid"')
+        self.assertLess(runtime_check, self.script.index('git fetch origin --tags'))
+        self.assertIn('ACTIVATED_VENV_DIR=', self.script)
+        self.assertIn('python_path_in_active_venv', self.script)
+        self.assertIn('user-lokale Python-Pakete', self.script)
+        self.assertIn('MainPID', self.script)
+        self.assertGreaterEqual(self.script.count('check_gunicorn_python_environment "$pid"'), 6)
+        self.assertIn('check_gunicorn_python_environment "$pid"\n    kill -HUP "$pid"', self.script)
 
     def test_update_is_serialized_and_uses_readiness(self):
         self.assertIn('flock -n 9', self.script)

@@ -230,7 +230,12 @@ die [PostgreSQL-18-Dokumentation zu `pg_dump`](https://www.postgresql.org/docs/1
 Das Skript führt folgende kontrollierte Schritte aus:
 
 1. Branch, sauberer Arbeitsbaum, venv, Anwendungsprozess und `pg_dump`-Fähigkeit
-   prüfen. `flock` verhindert ein zweites gleichzeitiges Update.
+   prüfen. Vor `git fetch` wird die Python-Umgebung des laufenden Gunicorn-Masters
+   mit der aktivierten `VENV_DIR` abgeglichen. Das gilt für PID-, systemd- und
+   supervisord-Betrieb. Bei abweichendem Interpreter, user-lokalen Paketpfaden
+   oder nicht eindeutiger `/proc`-Prüfung bricht das Skript vor Fetch, Backup und
+   Merge ab. Die Prüfung wird vor dem Neustart wiederholt. `flock` verhindert ein
+   zweites gleichzeitiges Update.
 2. Mit `git fetch` Remote-Referenzen und Tags aktualisieren. Einen angegebenen
    annotierten Tag vor allen weiteren Änderungen auf einen Commit auflösen und
    seine Zugehörigkeit zum Ziel-Branch prüfen.
@@ -261,6 +266,11 @@ Das Skript führt folgende kontrollierte Schritte aus:
    Altfälle unterstützt.
 9. `/readiness/` einschließlich Datenbankzugriff prüfen. Es gibt kein `pkill`
    und keinen automatischen Rollback.
+
+Ein HUP allein aktualisiert nicht die Python-Pakete eines bereits laufenden
+Masters. Bei einem Abbruch der Laufzeitprüfung zuerst den tatsächlichen
+Startbefehl, die Paketbasis und `VENV_DIR` angleichen. Eine abweichende
+produktive Umgebung nicht während einer isolierten Abnahme verändern.
 
 Bei einem Abbruch stoppen, Fehlermeldung, Git-Head, Datenbankstand und
 Backup-Pfad notieren. Nach der Fehlerbehebung denselben Update-Befehl erneut

@@ -224,7 +224,12 @@ for restoration with `psql`. See the
 The script performs these controlled steps:
 
 1. Check the branch, clean working tree, virtual environment, application process,
-   and `pg_dump` capabilities. `flock` prevents a second concurrent update.
+   and `pg_dump` capabilities. Before `git fetch`, compare the Python environment
+   of the running Gunicorn master with the activated `VENV_DIR`. This applies to
+   PID, systemd, and supervisord operation. A different interpreter, user-local
+   package paths, or an inconclusive `/proc` check aborts before fetch, backup,
+   and merge. The check is repeated before restart. `flock` prevents a second
+   concurrent update.
 2. Update remote references and tags with `git fetch`. Resolve a specified
    annotated tag to a commit and verify its membership in the target branch
    before making any further changes.
@@ -252,6 +257,11 @@ The script performs these controlled steps:
    installations remain supported only when explicitly configured.
 9. Check `/readiness/`, including database access. There is no `pkill` and no
    automatic rollback.
+
+A HUP alone does not update the Python packages of an already running master.
+If the runtime check aborts, first align the actual start command, package base,
+and `VENV_DIR`. Do not change a divergent production environment during an
+isolated acceptance run.
 
 On failure, stop and record the error, Git head, database state, and backup path.
 After fixing the error, rerun the same update command. Use the restoration
