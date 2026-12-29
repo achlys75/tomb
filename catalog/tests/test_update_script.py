@@ -56,7 +56,7 @@ class UpdateScriptContractTests(SimpleTestCase):
         self.assertIn('python_path_in_active_venv', self.script)
         self.assertIn('user-lokale Python-Pakete', self.script)
         self.assertIn('MainPID', self.script)
-        self.assertGreaterEqual(self.script.count('check_gunicorn_python_environment "$pid"'), 11)
+        self.assertIn('check_gunicorn_pid "$candidate" && check_gunicorn_python_environment "$candidate"', self.script)
         self.assertIn('check_runtime_generation "$pid" "$INITIAL_RUNTIME_GENERATION"\n    RUNTIME_GENERATION="$INITIAL_RUNTIME_GENERATION"\n    kill -HUP "$pid"', self.script)
         self.assertIn('python_user_site_path', self.script)
         self.assertIn('setproctitle', self.script)
@@ -88,9 +88,10 @@ class UpdateScriptContractTests(SimpleTestCase):
         self.assertIn('systemctl --user restart "$SYSTEMD_SERVICE"', self.script)
         self.assertIn('supervisorctl restart "$SUPERVISORD_PROGRAM"', self.script)
         self.assertIn('kill -HUP "$pid"', self.script)
-        self.assertGreaterEqual(self.script.count('check_gunicorn_pid "$pid"'), 11)
-        self.assertGreaterEqual(self.script.count('--property=MainPID --value'), 2)
-        self.assertGreaterEqual(self.script.count('supervisorctl status "$SUPERVISORD_PROGRAM"'), 2)
+        self.assertIn('wait_for_runtime systemd "$INITIAL_RUNTIME_GENERATION"', self.script)
+        self.assertIn('wait_for_runtime supervisord "$INITIAL_RUNTIME_GENERATION"', self.script)
+        self.assertIn('wait_for_runtime hup "$RUNTIME_GENERATION"', self.script)
+        self.assertNotIn('sleep 3', self.script)
         self.assertIn('Hauptprozess nach dem systemd-Neustart', self.script)
         self.assertIn('PID nach dem supervisord-Neustart', self.script)
         self.assertIn('/task/$check_pid/children', self.script)
@@ -98,6 +99,27 @@ class UpdateScriptContractTests(SimpleTestCase):
         self.assertIn('stat_fields[19]', self.script)
         self.assertIn('systemd-Neustart hat keine neue Prozessgeneration erzeugt', self.script)
         self.assertIn('supervisord-Neustart hat keine neue Prozessgeneration erzeugt', self.script)
+
+        wait_start = self.script.index('wait_for_runtime() {')
+        wait_end = self.script.index('\n}\n\n# Der Fingerprint', wait_start)
+        wait = self.script[wait_start:wait_end]
+        loop_start = wait.index('    for attempt in 1 2 3 4 5 6 7 8 9 10; do')
+        loop_end = wait.index('\n    done', loop_start)
+        retry_loop = wait[loop_start:loop_end]
+        self.assertIn('candidate=$(systemctl --user show "$SYSTEMD_SERVICE" --property=MainPID --value', retry_loop)
+        self.assertIn('supervisor_status=$(supervisorctl status "$SUPERVISORD_PROGRAM"', retry_loop)
+        self.assertIn('candidate="$pid"', retry_loop)
+        self.assertIn('process_generation_token "$candidate"', retry_loop)
+        self.assertIn('[ "$candidate_generation" != "$expected_generation" ]', retry_loop)
+        self.assertIn('[ "$candidate_generation" = "$expected_generation" ]', retry_loop)
+        self.assertIn('check_gunicorn_pid "$candidate" && check_gunicorn_python_environment "$candidate"', retry_loop)
+        self.assertIn('[ "$attempt" -eq 10 ] || sleep 1', retry_loop)
+
+        final_checks = wait[loop_end:]
+        self.assertIn('pid="$candidate"\n    check_gunicorn_pid "$pid"\n    check_gunicorn_python_environment "$pid"', final_checks)
+        self.assertIn('RUNTIME_GENERATION=$(process_generation_token "$pid")', final_checks)
+        self.assertIn('fail "Laufzeitprüfung $mode nach zehn Versuchen nicht erfolgreich."', final_checks)
+        self.assertNotIn('( check_gunicorn_pid "$candidate" && check_gunicorn_python_environment "$candidate" ) 2>/dev/null', final_checks)
 
     def test_install_creates_an_uberspace_user_service(self):
         self.assertIn('SYSTEMD_SERVICE="$SYSTEMD_UNIT"', self.install)

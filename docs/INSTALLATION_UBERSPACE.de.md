@@ -268,16 +268,28 @@ Das Skript führt folgende kontrollierte Schritte aus:
 8. Den konfigurierten systemd-Benutzerdienst neu starten. Ältere
    supervisord- und PID-Installationen bleiben als explizit konfigurierte
    Altfälle unterstützt. Vor dem Neustart muss die erfasste Prozessgeneration
-   noch stimmen. Nach systemd- und supervisord-Neustarts werden neue PID,
-   Identität, Umgebung und eine neue Prozessgeneration geprüft. Nach HUP muss
-   dagegen dieselbe Master-Generation erhalten bleiben. Eine numerisch
-   wiederverwendete PID wird dadurch erkannt.
+   noch stimmen. Nach dem Neustart oder HUP folgen bis zu zehn Laufzeitprüfungen
+   im Abstand von einer Sekunde. Bei systemd und supervisord wird die Dienst-PID
+   in jedem Versuch neu gelesen. Identität, Python-Umgebung und Generation
+   müssen im selben Versuch passen; die Akzeptanzkriterien werden nicht
+   gelockert. Nach systemd- und supervisord-Neustarts muss die Generation neu
+   sein, nach HUP dagegen unverändert bleiben. Eine numerisch wiederverwendete
+   PID wird dadurch erkannt. Nach zehn fehlgeschlagenen Versuchen laufen die
+   ursprünglichen Prüfungen ununterdrückt und brechen mit dem konkreten Fehler
+   fail-closed ab. Die späteren Readiness-Nachprüfungen bleiben zusätzlich
+   bestehen.
 9. `/readiness/` einschließlich Datenbankzugriff prüfen. Vor jedem HTTP-Versuch
    und nach einem HTTP-200-Ergebnis werden Identität, Umgebung und
    Prozessgeneration erneut geprüft. Ein persistenter Umgebungswechsel während
    des Readiness-Aufrufs bricht deshalb vor dem Abschluss ab. Ein Wechsel nach
    der letzten Prüfung ist nicht atomar ausschließbar. Es gibt kein `pkill`
    und keinen automatischen Rollback.
+
+Die Warteversuche überbrücken Startphasen, in denen sich die MainPID bereits
+geändert hat, argv, Worker-Kindprozess oder Prozessdaten aber noch nicht
+vollständig sichtbar sind. Ein Erfolg in einem späteren Versuch ersetzt keine
+der Prüfungen. Ein erst nach der letzten Readiness-Prüfung auftretender Wechsel
+ist weiterhin nicht atomar ausschließbar.
 
 Ein HUP allein aktualisiert nicht die Python-Pakete eines bereits laufenden
 Masters. Bei einem Abbruch der Laufzeitprüfung zuerst den tatsächlichen

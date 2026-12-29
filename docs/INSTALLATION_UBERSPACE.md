@@ -233,10 +233,11 @@ The script performs these controlled steps:
    `HOME`, a different interpreter, user-local package paths, or a changed
    process generation abort before fetch, backup, and merge. The generation is
    derived from the kernel boot ID and process start time and detects PID reuse.
-   Identity, environment, and generation are checked before restart and before
-   and after every readiness request. After systemd and supervisord restarts,
-   the new PID is checked as well; after HUP, the existing master generation is
-   checked again. `flock` prevents a second concurrent update.
+   Identity, environment, and generation are checked before restart, before
+   every readiness request, and again after HTTP 200. After systemd and
+   supervisord restarts, the new PID is checked as well; after HUP, the existing
+   master generation is checked again. `flock` prevents a second concurrent
+   update.
 2. Update remote references and tags with `git fetch`. Resolve a specified
    annotated tag to a commit and verify its membership in the target branch
    before making any further changes.
@@ -261,13 +262,24 @@ The script performs these controlled steps:
    data integrity. Only after the second `yes`, migrate and compile translations
    and static files.
 8. Restart the configured systemd user service. Legacy supervisord and PID
-   installations remain supported only when explicitly configured. Process
-   identity, Python environment, and process generation are checked again after
-   the restart.
+   installations remain supported only when explicitly configured. After the
+   restart or HUP, up to ten runtime checks run one second apart. For systemd
+   and supervisord, the service PID is read again on every attempt. Identity,
+   Python environment, and generation must all match in the same attempt; the
+   acceptance criteria are not relaxed. Systemd and supervisord restarts must
+   produce a new generation, while HUP must preserve the existing master
+   generation. After ten failed attempts, the original checks run without error
+   suppression and abort fail-closed with the concrete error. The subsequent
+   readiness rechecks remain in place.
 9. Check `/readiness/`, including database access. Identity, environment, and
-   generation are checked before and after every request. A state change after
-   the final check cannot be excluded atomically. There is no `pkill` and no
-   automatic rollback.
+   generation are checked before every request and again after HTTP 200. A
+   state change after the final check cannot be excluded atomically. There is no
+   `pkill` and no automatic rollback.
+
+The retry attempts bridge startup phases in which MainPID has changed but argv,
+the worker child process, or other process data are not fully visible yet. A
+later successful attempt does not replace any of the checks. A change after the
+final readiness check remains impossible to exclude atomically.
 
 A HUP alone does not update the Python packages of an already running master.
 If the runtime check aborts, first align the actual start command, package base,

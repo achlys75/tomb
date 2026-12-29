@@ -347,6 +347,130 @@ check_gunicorn_python_environment() {
     esac
 }
 
+# Nach einem Restart oder HUP können Prozessdaten kurzzeitig noch unvollständig
+# sein. Bis zu zehn Versuche überbrücken genau diese Startphase. Die
+# Akzeptanzkriterien werden nicht gelockert: Identität, Python-Umgebung und
+# Generation müssen in demselben Versuch vollständig passen. Nach der Deadline
+# laufen die ursprünglichen Prüfungen ununterdrückt und brechen fail-closed ab.
+wait_for_runtime() {
+    local mode="$1"
+    local expected_generation="$2"
+    local attempt candidate candidate_generation supervisor_status
+
+    [ -n "$expected_generation" ] || \
+        fail 'Erwartete Prozessgeneration fehlt für die Laufzeitprüfung.'
+    RUNTIME_GENERATION=''
+
+    for attempt in 1 2 3 4 5 6 7 8 9 10; do
+        candidate=''
+        case "$mode" in
+            systemd)
+                if systemctl --user is-active --quiet "$SYSTEMD_SERVICE" 2>/dev/null; then
+                    candidate=$(systemctl --user show "$SYSTEMD_SERVICE" --property=MainPID --value 2>/dev/null) || candidate=''
+                fi
+                ;;
+            supervisord)
+                if supervisor_status=$(supervisorctl status "$SUPERVISORD_PROGRAM" 2>/dev/null); then
+                    candidate=$(printf '%s\n' "$supervisor_status" | sed -n 's/.*pid \([0-9][0-9]*\).*/\1/p')
+                fi
+                ;;
+            hup)
+                candidate="$pid"
+                ;;
+            *)
+                fail "Unbekannter Laufzeitprüfungsmodus: $mode."
+                ;;
+        esac
+        case "$candidate" in
+            ''|*[!0-9]*|0) candidate='' ;;
+        esac
+
+        candidate_generation=''
+        if [ -n "$candidate" ]; then
+            if candidate_generation=$(process_generation_token "$candidate" 2>/dev/null); then
+                case "$mode" in
+                    systemd|supervisord)
+                        [ "$candidate_generation" != "$expected_generation" ] || candidate_generation=''
+                        ;;
+                    hup)
+                        [ "$candidate_generation" = "$expected_generation" ] || candidate_generation=''
+                        ;;
+                esac
+            else
+                candidate_generation=''
+            fi
+        fi
+
+        if [ -n "$candidate" ] && [ -n "$candidate_generation" ] && \
+            ( check_gunicorn_pid "$candidate" && check_gunicorn_python_environment "$candidate" ) 2>/dev/null; then
+            pid="$candidate"
+            RUNTIME_GENERATION="$candidate_generation"
+            if [ "$mode" = 'supervisord' ]; then
+                printf '%s\n' "$supervisor_status"
+            fi
+            printf 'Laufzeitprüfung %s nach Versuch %s von 10 bestanden.\n' "$mode" "$attempt"
+            return 0
+        fi
+        [ "$attempt" -eq 10 ] || sleep 1
+    done
+
+    # Nach zehn fehlgeschlagenen Versuchen die konkrete Fehlerursache ohne
+    # Unterdrückung feststellen. Auch ein erst jetzt erfolgreicher Einzelcheck
+    # darf die abgelaufene Deadline nicht nachträglich in einen PASS verwandeln.
+    candidate=''
+    case "$mode" in
+        systemd)
+            systemctl --user is-active --quiet "$SYSTEMD_SERVICE" || \
+                fail "Systemd-Dienst ist nach dem Neustart nicht aktiv: $SYSTEMD_SERVICE"
+            candidate=$(systemctl --user show "$SYSTEMD_SERVICE" --property=MainPID --value) || \
+                fail 'Hauptprozess nach dem systemd-Neustart konnte nicht bestimmt werden.'
+            ;;
+        supervisord)
+            supervisor_status=$(supervisorctl status "$SUPERVISORD_PROGRAM") || \
+                fail 'supervisord-Programm nach dem Neustart nicht erreichbar.'
+            printf '%s\n' "$supervisor_status"
+            candidate=$(printf '%s\n' "$supervisor_status" | sed -n 's/.*pid \([0-9][0-9]*\).*/\1/p')
+            ;;
+        hup)
+            candidate="$pid"
+            ;;
+    esac
+    case "$candidate" in
+        ''|*[!0-9]*|0)
+            case "$mode" in
+                systemd) fail "Ungültige Haupt-PID nach dem systemd-Neustart: $candidate." ;;
+                supervisord) fail "Ungültige PID nach dem supervisord-Neustart: $candidate." ;;
+                hup) fail "Ungültige Gunicorn-PID nach HUP: $candidate." ;;
+            esac
+            ;;
+    esac
+
+    pid="$candidate"
+    check_gunicorn_pid "$pid"
+    check_gunicorn_python_environment "$pid"
+    if ! RUNTIME_GENERATION=$(process_generation_token "$pid"); then
+        case "$mode" in
+            systemd) fail 'Prozessgeneration nach dem systemd-Neustart konnte nicht bestimmt werden.' ;;
+            supervisord) fail 'Prozessgeneration nach dem supervisord-Neustart konnte nicht bestimmt werden.' ;;
+            hup) fail 'Prozessgeneration nach HUP konnte nicht bestimmt werden.' ;;
+        esac
+    fi
+    case "$mode" in
+        systemd)
+            [ "$RUNTIME_GENERATION" != "$expected_generation" ] || \
+                fail 'systemd-Neustart hat keine neue Prozessgeneration erzeugt.'
+            ;;
+        supervisord)
+            [ "$RUNTIME_GENERATION" != "$expected_generation" ] || \
+                fail 'supervisord-Neustart hat keine neue Prozessgeneration erzeugt.'
+            ;;
+        hup)
+            check_runtime_generation "$pid" "$expected_generation"
+            ;;
+    esac
+    fail "Laufzeitprüfung $mode nach zehn Versuchen nicht erfolgreich."
+}
+
 # Der Fingerprint identifiziert den angewendeten Migrationsstand ohne Zeitstempel
 # oder Dateninhalte. Er erlaubt einen Wiederanlauf nur mit nachweisbar passendem
 # Quell-Commit und verhindert eine falsche Restore-Zuordnung.
@@ -678,50 +802,20 @@ if [ -n "$SYSTEMD_SERVICE" ]; then
     check_gunicorn_python_environment "$pid"
     check_runtime_generation "$pid" "$INITIAL_RUNTIME_GENERATION"
     systemctl --user restart "$SYSTEMD_SERVICE" || fail 'systemd-Neustart fehlgeschlagen.'
-    systemctl --user is-active --quiet "$SYSTEMD_SERVICE" || fail 'Systemd-Dienst ist nach dem Neustart nicht aktiv.'
-    sleep 3
-    pid=$(systemctl --user show "$SYSTEMD_SERVICE" --property=MainPID --value) || \
-        fail 'Hauptprozess nach dem systemd-Neustart konnte nicht bestimmt werden.'
-    case "$pid" in
-        ''|*[!0-9]*|0) fail "Ungültige Haupt-PID nach dem systemd-Neustart: $pid" ;;
-    esac
-    check_gunicorn_pid "$pid"
-    check_gunicorn_python_environment "$pid"
-    if ! RUNTIME_GENERATION=$(process_generation_token "$pid"); then
-        fail 'Prozessgeneration nach dem systemd-Neustart konnte nicht bestimmt werden.'
-    fi
-    [ "$RUNTIME_GENERATION" != "$INITIAL_RUNTIME_GENERATION" ] || \
-        fail 'systemd-Neustart hat keine neue Prozessgeneration erzeugt.'
+    wait_for_runtime systemd "$INITIAL_RUNTIME_GENERATION"
 elif [ -n "$SUPERVISORD_PROGRAM" ]; then
     check_gunicorn_pid "$pid"
     check_gunicorn_python_environment "$pid"
     check_runtime_generation "$pid" "$INITIAL_RUNTIME_GENERATION"
     supervisorctl restart "$SUPERVISORD_PROGRAM" || fail 'supervisord-Neustart fehlgeschlagen.'
-    sleep 3
-    supervisor_status=$(supervisorctl status "$SUPERVISORD_PROGRAM") || \
-        fail 'supervisord-Programm nach dem Neustart nicht erreichbar.'
-    printf '%s\n' "$supervisor_status"
-    pid=$(printf '%s\n' "$supervisor_status" | sed -n 's/.*pid \([0-9][0-9]*\).*/\1/p')
-    case "$pid" in
-        ''|*[!0-9]*|0) fail "PID nach dem supervisord-Neustart konnte nicht bestimmt werden: $SUPERVISORD_PROGRAM" ;;
-    esac
-    check_gunicorn_pid "$pid"
-    check_gunicorn_python_environment "$pid"
-    if ! RUNTIME_GENERATION=$(process_generation_token "$pid"); then
-        fail 'Prozessgeneration nach dem supervisord-Neustart konnte nicht bestimmt werden.'
-    fi
-    [ "$RUNTIME_GENERATION" != "$INITIAL_RUNTIME_GENERATION" ] || \
-        fail 'supervisord-Neustart hat keine neue Prozessgeneration erzeugt.'
+    wait_for_runtime supervisord "$INITIAL_RUNTIME_GENERATION"
 else
     check_gunicorn_pid "$pid"
     check_gunicorn_python_environment "$pid"
     check_runtime_generation "$pid" "$INITIAL_RUNTIME_GENERATION"
     RUNTIME_GENERATION="$INITIAL_RUNTIME_GENERATION"
     kill -HUP "$pid" || fail 'Gunicorn-Reload fehlgeschlagen.'
-    sleep 3
-    check_gunicorn_pid "$pid"
-    check_gunicorn_python_environment "$pid"
-    check_runtime_generation "$pid" "$RUNTIME_GENERATION"
+    wait_for_runtime hup "$RUNTIME_GENERATION"
 fi
 
 http_code='000'
