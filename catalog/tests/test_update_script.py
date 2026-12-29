@@ -28,8 +28,9 @@ class UpdateScriptContractTests(SimpleTestCase):
         self.assertIn("[ \"$(git cat-file -t \"$TAG_REF\" 2>/dev/null || true)\" = 'tag' ]", self.script)
         self.assertNotIn('git pull', self.script)
 
-    def test_backup_is_transactional_and_records_source_and_target(self):
-        self.assertIn("'--single-transaction'", self.script)
+    def test_backup_uses_supported_options_and_records_source_and_target(self):
+        self.assertNotIn("'--single-transaction'", self.script)
+        self.assertIn("'--exclude-extension'", self.script)
         self.assertIn('SOURCE_COMMIT=%s\\nTARGET_COMMIT=%s\\nTARGET_TAG=%s', self.script)
         self.assertIn('BACKUP_META="${BACKUP_FILE}.meta"', self.script)
         self.assertIn('PostgreSQL database dump complete', self.script)

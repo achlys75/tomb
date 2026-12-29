@@ -52,28 +52,34 @@ Korrekturen vorgesehen:
 
 - Den annotierten Ziel-Tag nach `git fetch`, aber vor Backup und Working-Tree-
   Änderungen auflösen und anschließend exakt den geprüften Commit per
-  Fast-Forward übernehmen. `flock`, zwei Bestätigungen, transaktionale Backups
-  mit Commit-Metadaten sowie Requirements-Installation und `pip check` bei
+  Fast-Forward übernehmen. `flock`, zwei Bestätigungen, konsistente
+  `pg_dump`-Snapshots mit Commit-Metadaten sowie Requirements-Installation
+  und `pip check` bei
   jedem Wiederanlauf härten den Update-Prozess.
 - Restore-Anleitungen auf eine frische Zieldatenbank, passenden `SOURCE_COMMIT`,
   `ON_ERROR_STOP=1`, `psql --single-transaction` und `pipefail` umstellen.
 - Für Uberspace 8 systemd-Benutzerdienste in Installation und Update
   unterstützen. Supervisord und PID bleiben nur explizite Altfälle.
-- Einen Readiness-Endpunkt mit Datenbankprüfung und HTTPS-Ausnahme bereitstellen.
+- Einen Readiness-Endpunkt mit Datenbankprüfung, HTTPS-Ausnahme und
+  `Cache-Control: no-store` für alle Antworten einschließlich HTTP 405
+  bereitstellen.
 - Genre- und Item-Hierarchieänderungen mit transaktionsbezogenen PostgreSQL-
-  Advisory-Locks serialisieren, damit parallele Transaktionen keine Zyklen
-  erzeugen können.
+  Advisory-Locks in Statement-Triggern serialisieren. Die Sperren werden vor
+  Zeilen- und Fremdschlüsselsperren erworben, damit parallele Transaktionen
+  weder Deadlocks noch Zyklen erzeugen.
 - Widersprüchliche Ausleihzustände durch Modellvalidierung, einen
   Datenbank-Constraint und `check_integrity` verhindern.
 
-Abnahme: Die vollständige Suite sowie Neuinstallation und Upgrade von 0.1.3
-bestehen unter Django 5.2 und PostgreSQL 18. Die Parallelitätstests erzeugen
-keine Zyklen. Bei zwischenzeitlich weiter fortgeschriebenem `main` wird mit
+Abnahme: Die vollständige Suite sowie Neuinstallation und Upgrades direkt von
+0.1.2 und 0.1.3 bestehen unter Django 5.2 und PostgreSQL 18. Die
+Parallelitätstests enden ohne Deadlocks und Zyklen. Bei zwischenzeitlich
+weiter fortgeschriebenem `main` wird mit
 `TARGET_TAG` exakt der Tag-Commit installiert. Falsche oder nicht annotierte
 Tags und fehlende Fast-Forward-Ahnenschaft verändern die Installation nicht.
 Ein abgebrochener Requirements-Lauf ist durch Wiederanlauf reparierbar. systemd,
-HTTPS-Redirect, Datenbankausfall und Readiness werden real geprüft. Backup und
-Restore gelingen in einer frischen Datenbank mit identischen Daten. Deutscher
+HTTPS-Redirect, Datenbankausfall und Readiness werden real geprüft, einschließlich
+`Cache-Control: no-store` bei HTTP 405. Backup und Restore gelingen in einer
+frischen Datenbank mit identischen Daten. Deutscher
 und englischer Browser-Rundlauf bestehen. Tag und stabiles Release werden erst
 nach erfolgreicher Abnahme und ausdrücklicher Freigabe erstellt.
 

@@ -51,24 +51,30 @@ Version 0.1.4 remains on Django 5.2 like the other 0.1.x releases. The Django
 
 - Resolve the annotated target tag after `git fetch` but before backup and
   working-tree changes, then check out exactly that commit with fast-forward.
-  `flock`, two confirmations, transactional backups with commit metadata, and
-  requirements installation plus `pip check` on every rerun harden updates.
+  `flock`, two confirmations, consistent `pg_dump` snapshots with commit
+  metadata, and requirements installation plus `pip check` on every rerun
+  harden updates.
 - Change restore guidance to use a fresh target database, matching
   `SOURCE_COMMIT`, `ON_ERROR_STOP=1`, `psql --single-transaction`, and `pipefail`.
 - Support systemd user services on Uberspace 8 in installation and updates.
   Supervisord and PID remain explicit legacy fallbacks only.
-- Provide a readiness endpoint with a database check and HTTPS exemption.
+- Provide a readiness endpoint with a database check, HTTPS exemption, and
+  `Cache-Control: no-store` on every response, including HTTP 405.
 - Serialize genre and item hierarchy changes with transaction-scoped PostgreSQL
-  advisory locks so concurrent transactions cannot create cycles.
+  advisory locks in statement triggers. Acquire these locks before row and
+  foreign-key locks so concurrent transactions cause neither deadlocks nor
+  cycles.
 - Prevent contradictory loan states through model validation, a database
   constraint, and `check_integrity`.
 
-Acceptance: The complete suite, a fresh installation, and an upgrade from 0.1.3
-pass on Django 5.2 and PostgreSQL 18. Concurrency tests create no cycles. With
-an advanced `main`, `TARGET_TAG` still installs exactly the tag commit. Wrong or
+Acceptance: The complete suite, a fresh installation, and upgrades directly
+from 0.1.2 and 0.1.3 pass on Django 5.2 and PostgreSQL 18. Concurrency tests
+finish without deadlocks or cycles. With an advanced `main`, `TARGET_TAG`
+still installs exactly the tag commit. Wrong or
 non-annotated tags and missing fast-forward ancestry leave the installation
-unchanged. Rerunning repairs an interrupted requirements installation. systemd, HTTPS redirect, database
-outage, and readiness are tested for real. Backup and restore succeed in a fresh
+unchanged. Rerunning repairs an interrupted requirements installation. systemd,
+HTTPS redirect, database outage, and readiness are tested for real, including
+`Cache-Control: no-store` on HTTP 405. Backup and restore succeed in a fresh
 database with identical data. German and English browser round trips pass. The
 tag and stable release are created only after successful acceptance and explicit
 approval.

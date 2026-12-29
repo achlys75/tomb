@@ -188,8 +188,10 @@ curl --noproxy '*' -i http://127.0.0.1:8001/readiness/
 
 Erwartet werden HTTP 200 und `{"status": "ok"}`. Der Endpunkt führt `SELECT 1`
 auf der konfigurierten Datenbank aus und meldet einen Datenbankausfall mit
-HTTP 503. Er ist von der HTTPS-Weiterleitung ausgenommen, damit der lokale
-Check auch mit `SECURE_SSL_REDIRECT=True` funktioniert. Danach
+HTTP 503. Alle Antworten einschließlich HTTP 405 enthalten
+`Cache-Control: no-store`. Der Endpunkt ist von der HTTPS-Weiterleitung
+ausgenommen, damit der lokale Check auch mit `SECURE_SSL_REDIRECT=True`
+funktioniert. Danach
 https://deinedomain.uberspace.de im Browser öffnen.
 
 ## Updates
@@ -214,11 +216,16 @@ produktive Releases wird die Tag-Angabe empfohlen. Ist der Branch nach dem Tag
 weiter fortgeschritten, bleibt mit `TARGET_TAG` trotzdem genau der aufgelöste
 Tag-Commit das Ziel.
 
-Für das Backup wird `pg_dump` mit `--exclude-extension` und
-`--single-transaction` benötigt. Die Extension-Option ist ab PostgreSQL 17
-verfügbar. Auf Uberspace 8 die vom Manual bereitgestellte Version verwenden;
-das Manual nennt derzeit PostgreSQL 18. Das Skript prüft beide Optionen vor dem
-Git Fetch. Die installierte Version zeigt `pg_dump --version`.
+Für das Backup wird `pg_dump` mit `--exclude-extension` benötigt. Die
+Extension-Option ist ab PostgreSQL 17 verfügbar. Auf Uberspace 8 die vom Manual
+bereitgestellte Version verwenden; das Manual nennt derzeit PostgreSQL 18. Das
+Skript prüft diese Option vor dem Git Fetch. Die installierte Version zeigt
+`pg_dump --version`.
+
+`pg_dump` erzeugt standardmäßig einen konsistenten Snapshot, auch während die
+Datenbank verwendet wird. Die Option `--single-transaction` gehört nicht zu
+`pg_dump`, sondern wird separat beim Restore mit `psql` verwendet. Grundlage ist
+die [PostgreSQL-18-Dokumentation zu `pg_dump`](https://www.postgresql.org/docs/18/app-pgdump.html).
 
 Das Skript führt folgende kontrollierte Schritte aus:
 
@@ -230,8 +237,9 @@ Das Skript führt folgende kontrollierte Schritte aus:
 3. Die Fast-Forward-Ahnenschaft vom aktuellen Head zum exakten Ziel-Commit
    prüfen. Bei falschem Tag, abweichender Version oder fehlender Ahnenschaft
    bricht das Skript vor Backup, Merge, Paketinstallation und Prozessänderung ab.
-4. Nach der ersten Eingabe von `yes` das öffentliche Datenbankschema transaktional
-   nach `~/backups/tomb/` sichern. gzip-Integrität, Inhalt und Dump-Endmarkierung
+4. Nach der ersten Eingabe von `yes` das öffentliche Datenbankschema anhand des
+   konsistenten `pg_dump`-Snapshots nach `~/backups/tomb/` sichern.
+   gzip-Integrität, Inhalt und Dump-Endmarkierung
    werden geprüft. Eine Sidecar-Datei `.meta` speichert Quell-Commit, Ziel-Commit,
    Tag und Zeitpunkt.
 5. Mit `git merge --ff-only "$TARGET_COMMIT"` ausschließlich den geprüften Commit

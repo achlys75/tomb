@@ -182,7 +182,8 @@ curl --noproxy '*' -i http://127.0.0.1:8001/readiness/
 ```
 
 Expect HTTP 200 and `{"status": "ok"}`. The endpoint runs `SELECT 1` on the
-configured database and reports a database outage as HTTP 503. It is exempt
+configured database and reports a database outage as HTTP 503. Every response,
+including HTTP 405, contains `Cache-Control: no-store`. The endpoint is exempt
 from HTTPS redirection so that the local check also works with
 `SECURE_SSL_REDIRECT=True`. Then open https://yourdomain.uberspace.de in a
 browser.
@@ -209,11 +210,16 @@ Specifying the tag is recommended for production releases. If the branch has
 advanced beyond the tag, `TARGET_TAG` still selects exactly the resolved tag
 commit.
 
-The backup requires `pg_dump` with `--exclude-extension` and
-`--single-transaction`. The extension option is available since PostgreSQL 17.
-On Uberspace 8, use the version provided by the manual; the manual currently
-specifies PostgreSQL 18. The script checks both options before `git fetch`.
-Run `pg_dump --version` to display the installed version.
+The backup requires `pg_dump` with `--exclude-extension`. The extension option
+is available since PostgreSQL 17. On Uberspace 8, use the version provided by
+the manual; the manual currently specifies PostgreSQL 18. The script checks
+this option before `git fetch`. Run `pg_dump --version` to display the installed
+version.
+
+By default, `pg_dump` creates a consistent snapshot even while the database is
+in use. `--single-transaction` is not a `pg_dump` option; it is used separately
+for restoration with `psql`. See the
+[PostgreSQL 18 documentation for `pg_dump`](https://www.postgresql.org/docs/18/app-pgdump.html).
 
 The script performs these controlled steps:
 
@@ -225,8 +231,9 @@ The script performs these controlled steps:
 3. Verify fast-forward ancestry from the current head to the exact target commit.
    A wrong tag, version mismatch, or missing ancestry aborts before backup,
    merge, package installation, and process changes.
-4. After the first `yes`, back up the public database schema transactionally to
-   `~/backups/tomb/`. Validate gzip integrity, content, and the dump completion
+4. After the first `yes`, back up the public database schema using the
+   consistent `pg_dump` snapshot to `~/backups/tomb/`. Validate gzip
+   integrity, content, and the dump completion
    marker. A `.meta` sidecar records source commit, target commit, tag, and time.
 5. Check out only the verified commit with
    `git merge --ff-only "$TARGET_COMMIT"`. There is no `git pull` and no

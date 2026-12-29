@@ -46,6 +46,16 @@ class PostgreSQLHierarchyConcurrencyTests(TransactionTestCase):
             ]
             return [future.result(timeout=30) for future in futures]
 
+    def assert_cycle_rejected_without_deadlock(self, results):
+        self.assertTrue(
+            all(result is None or isinstance(result, IntegrityError) for result in results),
+            f'Expected only successful updates or integrity errors, got: {results!r}',
+        )
+        self.assertTrue(
+            any(isinstance(result, IntegrityError) for result in results),
+            f'Expected an integrity error, got: {results!r}',
+        )
+
     def assert_acyclic(self, model, parent_field):
         parents = dict(model.objects.values_list('pk', parent_field))
         for start in parents:
@@ -66,10 +76,7 @@ class PostgreSQLHierarchyConcurrencyTests(TransactionTestCase):
             for index in range(4)
         ]
         results = self.run_concurrent_updates(Genre, 'parent_id', updates)
-        self.assertTrue(
-            any(isinstance(result, IntegrityError) for result in results),
-            f'Expected an integrity error, got: {results!r}',
-        )
+        self.assert_cycle_rejected_without_deadlock(results)
         self.assert_acyclic(Genre, 'parent_id')
 
     def test_parallel_item_changes_cannot_create_cycle(self):
@@ -88,8 +95,5 @@ class PostgreSQLHierarchyConcurrencyTests(TransactionTestCase):
             'parent_item_id',
             [(first.pk, second.pk), (second.pk, first.pk)],
         )
-        self.assertTrue(
-            any(isinstance(result, IntegrityError) for result in results),
-            f'Expected an integrity error, got: {results!r}',
-        )
+        self.assert_cycle_rejected_without_deadlock(results)
         self.assert_acyclic(MediaItem, 'parent_item_id')

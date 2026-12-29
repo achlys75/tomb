@@ -64,7 +64,29 @@ class Version014MigrationTests(TransactionTestCase):
                         [f'{function}()'],
                     )
                     definition = cursor.fetchone()[0]
+                    self.assertNotIn('pg_advisory_xact_lock', definition)
+                for function in (
+                    'catalog_genre_hierarchy_lock',
+                    'catalog_mediaitem_hierarchy_lock',
+                ):
+                    cursor.execute(
+                        'SELECT pg_get_functiondef(%s::regprocedure)',
+                        [f'{function}()'],
+                    )
+                    definition = cursor.fetchone()[0]
                     self.assertIn('pg_advisory_xact_lock', definition)
+                for trigger in (
+                    'catalog_genre_hierarchy_serialize',
+                    'catalog_mediaitem_hierarchy_serialize',
+                ):
+                    cursor.execute(
+                        'SELECT pg_get_triggerdef(oid) FROM pg_trigger '
+                        'WHERE tgname = %s',
+                        [trigger],
+                    )
+                    row = cursor.fetchone()
+                    self.assertIsNotNone(row)
+                    self.assertIn('FOR EACH STATEMENT', row[0])
 
     def test_inconsistent_loan_blocks_upgrade_without_data_loss(self):
         MediaLoan = self.old_apps.get_model('catalog', 'MediaLoan')

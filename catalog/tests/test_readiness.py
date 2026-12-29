@@ -10,7 +10,7 @@ class ReadinessTests(TestCase):
         response = self.client.get(reverse('catalog:readiness'))
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json(), {'status': 'ok'})
-        self.assertEqual(response.headers['Cache-Control'], 'no-store')
+        self.assertIn('no-store', response.headers['Cache-Control'])
 
     @override_settings(SECURE_SSL_REDIRECT=True)
     def test_readiness_is_exempt_from_https_redirect(self):
@@ -23,8 +23,9 @@ class ReadinessTests(TestCase):
         response = self.client.get(reverse('catalog:readiness'))
         self.assertEqual(response.status_code, 503)
         self.assertEqual(response.json(), {'status': 'unavailable'})
-        self.assertEqual(response.headers['Cache-Control'], 'no-store')
+        self.assertIn('no-store', response.headers['Cache-Control'])
 
     def test_readiness_rejects_post(self):
         response = self.client.post(reverse('catalog:readiness'))
         self.assertEqual(response.status_code, 405)
+        self.assertIn('no-store', response.headers['Cache-Control'])

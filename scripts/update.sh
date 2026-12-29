@@ -106,11 +106,6 @@ case "$pg_dump_help" in
     *--exclude-extension*) ;;
     *) fail 'Für das PostGIS-Backup wird pg_dump mit --exclude-extension benötigt (ab PostgreSQL 17).' ;;
 esac
-case "$pg_dump_help" in
-    *--single-transaction*) ;;
-    *) fail 'pg_dump mit --single-transaction wird benötigt.' ;;
-esac
-
 git fetch origin --tags || fail 'Git Fetch fehlgeschlagen.'
 OLD_HEAD=$(git rev-parse --verify HEAD)
 git check-ref-format "refs/heads/$TARGET_BRANCH" || fail "Ungültiger Ziel-Branch: $TARGET_BRANCH"
@@ -165,6 +160,10 @@ if connection.vendor != 'postgresql':
 name = settings.get('NAME')
 if not name:
     raise RuntimeError('DB_NAME fehlt.')
+# pg_dump creates a consistent snapshot by default, even while the database
+# is in use. PostgreSQL has no pg_dump --single-transaction option; that
+# option belongs to psql/pg_restore and is used separately for restores.
+# https://www.postgresql.org/docs/18/app-pgdump.html
 command = [
     'pg_dump',
     '--dbname', name,
@@ -175,7 +174,6 @@ command = [
     '--if-exists',
     '--no-owner',
     '--no-privileges',
-    '--single-transaction',
     # PostGIS workaround from the Uberspace 8 backup documentation:
     # https://u8manual.uberspace.de/database_postgresql/
     '--exclude-table', 'public.spatial_ref_sys',

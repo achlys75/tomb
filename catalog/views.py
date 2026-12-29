@@ -8,6 +8,7 @@ from django.db.models.deletion import ProtectedError
 from django.http import JsonResponse
 from django.shortcuts import render, redirect, get_object_or_404
 from django.views.decorators.http import require_GET
+from django.views.decorators.cache import never_cache
 from django.contrib.auth.decorators import login_required
 from django.contrib import messages
 from django.utils.translation import gettext as _
@@ -136,6 +137,7 @@ def _get_default_currency(user):
     return s.default_currency if s else 'EUR'
 
 
+@never_cache
 @require_GET
 def readiness(request):
     """Report application and database readiness without sensitive details."""
@@ -146,15 +148,8 @@ def readiness(request):
         if result != (1,):
             raise DatabaseError('Unexpected readiness query result')
     except DatabaseError:
-        return JsonResponse(
-            {'status': 'unavailable'},
-            status=503,
-            headers={'Cache-Control': 'no-store'},
-        )
-    return JsonResponse(
-        {'status': 'ok'},
-        headers={'Cache-Control': 'no-store'},
-    )
+        return JsonResponse({'status': 'unavailable'}, status=503)
+    return JsonResponse({'status': 'ok'})
 
 
 @login_required

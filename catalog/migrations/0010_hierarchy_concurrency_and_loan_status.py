@@ -3,6 +3,10 @@ from django.db import migrations, models
 
 GENRE_TRIGGER_FUNCTION = 'catalog_genre_check_parent'
 ITEM_TRIGGER_FUNCTION = 'catalog_mediaitem_check_parent'
+GENRE_LOCK_FUNCTION = 'catalog_genre_hierarchy_lock'
+ITEM_LOCK_FUNCTION = 'catalog_mediaitem_hierarchy_lock'
+GENRE_LOCK_TRIGGER = 'catalog_genre_hierarchy_serialize'
+ITEM_LOCK_TRIGGER = 'catalog_mediaitem_hierarchy_serialize'
 GENRE_LOCK = "hashtextextended('catalog_genre_parent_integrity', 0)"
 ITEM_LOCK = "hashtextextended('catalog_mediaitem_parent_integrity', 0)"
 
@@ -33,24 +37,12 @@ def validate_loan_status(apps, schema_editor):
         )
 
 
-def _genre_function_sql(locked):
-    lock_block = ''
-    if locked:
-        lock_block = f'''
-            -- Serialize hierarchy changes. After waiting for this transaction
-            -- lock, READ COMMITTED queries see previously committed changes.
-            IF TG_OP = 'INSERT' THEN
-                PERFORM pg_advisory_xact_lock({GENRE_LOCK});
-            ELSIF NEW.parent_id IS DISTINCT FROM OLD.parent_id THEN
-                PERFORM pg_advisory_xact_lock({GENRE_LOCK});
-            END IF;
-        '''
+def _genre_function_sql():
     return f'''
         CREATE OR REPLACE FUNCTION {GENRE_TRIGGER_FUNCTION}() RETURNS trigger AS $$
         DECLARE
             invalid_id bigint;
         BEGIN
-            {lock_block}
             IF NEW.parent_id IS NULL THEN
                 RETURN NEW;
             END IF;
@@ -88,25 +80,13 @@ def _genre_function_sql(locked):
     '''
 
 
-def _item_function_sql(locked):
-    lock_block = ''
-    if locked:
-        lock_block = f'''
-            -- Serialize parent and media changes for the same reason as genres.
-            IF TG_OP = 'INSERT' THEN
-                PERFORM pg_advisory_xact_lock({ITEM_LOCK});
-            ELSIF NEW.parent_item_id IS DISTINCT FROM OLD.parent_item_id
-               OR NEW.media_id IS DISTINCT FROM OLD.media_id THEN
-                PERFORM pg_advisory_xact_lock({ITEM_LOCK});
-            END IF;
-        '''
+def _item_function_sql():
     return f'''
         CREATE OR REPLACE FUNCTION {ITEM_TRIGGER_FUNCTION}()
         RETURNS trigger AS $$
         DECLARE
             invalid_id bigint;
         BEGIN
-            {lock_block}
             IF TG_OP = 'UPDATE' AND NEW.media_id IS DISTINCT FROM OLD.media_id THEN
                 IF EXISTS (
                     SELECT 1 FROM catalog_mediaitem AS child
@@ -155,18 +135,65 @@ def _item_function_sql(locked):
     '''
 
 
+def _lock_function_sql(function_name, lock_expression):
+    return f'''
+        CREATE OR REPLACE FUNCTION {function_name}() RETURNS trigger AS $$
+        BEGIN
+            PERFORM pg_advisory_xact_lock({lock_expression});
+            RETURN NULL;
+        END;
+        $$ LANGUAGE plpgsql;
+    '''
+
+
+def _lock_trigger_sql(trigger_name, function_name, table_name, columns):
+    return f'''
+        CREATE TRIGGER {trigger_name}
+        BEFORE INSERT OR UPDATE OF {columns} ON {table_name}
+        FOR EACH STATEMENT EXECUTE FUNCTION {function_name}();
+    '''
+
+
 def create_hierarchy_locks(apps, schema_editor):
     if schema_editor.connection.vendor != 'postgresql':
         return
-    schema_editor.execute(_genre_function_sql(locked=True))
-    schema_editor.execute(_item_function_sql(locked=True))
+
+    # A row-level BEFORE UPDATE trigger runs only after PostgreSQL has locked
+    # the target row. Taking the advisory lock there can deadlock with foreign
+    # key checks on rows locked by other transactions. Statement-level BEFORE
+    # triggers acquire the advisory lock before any row or foreign-key lock.
+    schema_editor.execute(_genre_function_sql())
+    schema_editor.execute(_item_function_sql())
+    schema_editor.execute(_lock_function_sql(GENRE_LOCK_FUNCTION, GENRE_LOCK))
+    schema_editor.execute(_lock_function_sql(ITEM_LOCK_FUNCTION, ITEM_LOCK))
+    schema_editor.execute(_lock_trigger_sql(
+        GENRE_LOCK_TRIGGER,
+        GENRE_LOCK_FUNCTION,
+        'catalog_genre',
+        'parent_id',
+    ))
+    schema_editor.execute(_lock_trigger_sql(
+        ITEM_LOCK_TRIGGER,
+        ITEM_LOCK_FUNCTION,
+        'catalog_mediaitem',
+        'parent_item_id, media_id',
+    ))
 
 
 def restore_hierarchy_functions(apps, schema_editor):
     if schema_editor.connection.vendor != 'postgresql':
         return
-    schema_editor.execute(_genre_function_sql(locked=False))
-    schema_editor.execute(_item_function_sql(locked=False))
+    for trigger_name, table_name in (
+        (GENRE_LOCK_TRIGGER, 'catalog_genre'),
+        (ITEM_LOCK_TRIGGER, 'catalog_mediaitem'),
+    ):
+        schema_editor.execute(
+            f'DROP TRIGGER IF EXISTS {trigger_name} ON {table_name};'
+        )
+    for function_name in (GENRE_LOCK_FUNCTION, ITEM_LOCK_FUNCTION):
+        schema_editor.execute(f'DROP FUNCTION IF EXISTS {function_name}();')
+    schema_editor.execute(_genre_function_sql())
+    schema_editor.execute(_item_function_sql())
 
 
 class Migration(migrations.Migration):
