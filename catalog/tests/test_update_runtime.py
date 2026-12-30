@@ -1,8 +1,12 @@
+import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
+import sysconfig
 import tempfile
+import zipfile
 
 from django.test import SimpleTestCase
 
@@ -25,6 +29,7 @@ class UpdateRuntimeRegressionTests(SimpleTestCase):
         'active_venv_site_packages',
         'gunicorn_site_packages_unambiguous',
         'gunicorn_site_packages_candidate_present',
+        'gunicorn_automatic_import_origin_unambiguous',
         'pythonpath_entry_allowed',
         'validate_pythonpath_list',
         'validate_gunicorn_options',
@@ -351,14 +356,82 @@ fi
             'boot-test-1\n'
         )
         python = self.venv / 'bin' / 'python'
-        python.write_text(
-            '#!/bin/bash\n'
-            'if [ "${1:-}" = \'-I\' ] && [ "${2:-}" = \'-S\' ]; then\n'
-            '    for last_arg in "$@"; do :; done\n'
-            '    printf \'%s/lib/python3.12/site-packages\\n\' "$last_arg"\n'
-            'fi\n'
-            'exit 0\n'
+        python.write_text(r'''#!/bin/bash
+set -euo pipefail
+if [ "${1:-}" != '-I' ] || [ "${2:-}" != '-S' ]; then
+    exit 0
+fi
+for last_arg in "$@"; do :; done
+
+emit() {
+    printf '%s\x1f%s\x1f%s\x1f%s\n' "$1" "$2" "$3" "$4"
+}
+
+spec() {
+    local path="$1" candidate
+    SPEC_KIND='none'
+    SPEC_ORIGIN=''
+    if [ -f "$path/gunicorn/__init__.py" ]; then
+        SPEC_KIND='package'
+        SPEC_ORIGIN="$path/gunicorn/__init__.py"
+        return
+    fi
+    for candidate in \
+        "$path/gunicorn/__init__.pyc" \
+        "$path/gunicorn/__init__.so" \
+        "$path"/gunicorn/__init__.*.so \
+        "$path/gunicorn.py" \
+        "$path/gunicorn.pyc" \
+        "$path/gunicorn.so" \
+        "$path"/gunicorn.*.so; do
+        if [ -f "$candidate" ]; then
+            SPEC_KIND='module'
+            SPEC_ORIGIN="$candidate"
+            return
+        fi
+    done
+    if [ -d "$path/gunicorn" ]; then
+        SPEC_KIND='namespace'
+    fi
+}
+
+if [[ "$*" == *'PathFinder.find_spec'* ]]; then
+    paths=()
+    if [ -f "$last_arg/bin/import-paths" ]; then
+        mapfile -t paths < "$last_arg/bin/import-paths"
+    else
+        paths=(
+            "$last_arg/lib/python312.zip"
+            "$last_arg/lib/python3.12"
+            "$last_arg/lib/python3.12/lib-dynload"
+            "$last_arg/lib/python3.12/site-packages"
         )
+    fi
+    selected_kind='none'
+    selected_origin=''
+    kinds=()
+    origins=()
+    for path in "${paths[@]}"; do
+        spec "$path"
+        kinds+=("$SPEC_KIND")
+        origins+=("$SPEC_ORIGIN")
+        if [ "$selected_kind" = 'none' ] && [ "$SPEC_KIND" != 'none' ]; then
+            selected_kind="$SPEC_KIND"
+            selected_origin="$SPEC_ORIGIN"
+        fi
+    done
+    emit 'SELECTED' '' "$selected_origin" "$selected_kind"
+    for index in "${!paths[@]}"; do
+        emit 'PATH' "${paths[$index]}" "${origins[$index]}" "${kinds[$index]}"
+    done
+else
+    if [ -f "$last_arg/bin/site-paths" ]; then
+        command cat "$last_arg/bin/site-paths"
+    else
+        printf '%s/lib/python3.12/site-packages\n' "$last_arg"
+    fi
+fi
+''')
         python.chmod(0o755)
         gunicorn = self.venv / 'bin' / 'gunicorn'
         gunicorn.write_text('')
@@ -907,6 +980,12 @@ fi
                 'gunicorn_cmd_args_overridden_invalid',
                 'pythonhome',
                 'empty_pythonhome',
+                'pythonsafepath',
+                'empty_pythonsafepath',
+                'pythonplatlibdir',
+                'empty_pythonplatlibdir',
+                'duplicate_pythonsafepath',
+                'duplicate_pythonplatlibdir',
                 'duplicate_pythonnousersite',
                 'duplicate_path',
                 'duplicate_gunicorn_cmd_args',
@@ -938,6 +1017,18 @@ fi
                         environ.append('PYTHONHOME=/tmp')
                     elif name == 'empty_pythonhome':
                         environ.append('PYTHONHOME=')
+                    elif name == 'pythonsafepath':
+                        environ.append('PYTHONSAFEPATH=1')
+                    elif name == 'empty_pythonsafepath':
+                        environ.append('PYTHONSAFEPATH=')
+                    elif name == 'pythonplatlibdir':
+                        environ.append('PYTHONPLATLIBDIR=lib64')
+                    elif name == 'empty_pythonplatlibdir':
+                        environ.append('PYTHONPLATLIBDIR=')
+                    elif name == 'duplicate_pythonsafepath':
+                        environ.extend(['PYTHONSAFEPATH=1', 'PYTHONSAFEPATH=1'])
+                    elif name == 'duplicate_pythonplatlibdir':
+                        environ.extend(['PYTHONPLATLIBDIR=lib', 'PYTHONPLATLIBDIR=lib'])
                     elif name == 'duplicate_pythonnousersite':
                         environ.append('PYTHONNOUSERSITE=1')
                     elif name == 'duplicate_path':
@@ -1154,22 +1245,658 @@ fi
         (self.venv / 'lib64').symlink_to(
             self.venv / 'lib', target_is_directory=True
         )
-        python = self.venv / 'bin' / 'python'
-        python.write_text(
-            '#!/bin/bash\n'
-            'for last_arg in "$@"; do :; done\n'
-            'printf \'%s/lib64/python3.12/site-packages\\n\' "$last_arg"\n'
-            'printf \'%s/lib/python3.12/site-packages\\n\' "$last_arg"\n'
-        )
-        python.chmod(0o755)
         site_packages = (
             self.venv / 'lib64' / 'python3.12' / 'site-packages'
+        )
+        canonical_site_packages = (
+            self.venv / 'lib' / 'python3.12' / 'site-packages'
+        )
+        (self.venv / 'bin' / 'site-paths').write_text(
+            f'{site_packages}\n{canonical_site_packages}\n'
+        )
+        (self.venv / 'bin' / 'import-paths').write_text(
+            f'{self.venv}/lib/python312.zip\n'
+            f'{self.venv}/lib/python3.12\n'
+            f'{self.venv}/lib/python3.12/lib-dynload\n'
+            f'{site_packages}\n{canonical_site_packages}\n'
         )
         environ = self._valid_environment()
         environ.append(f'PYTHONPATH={site_packages}')
         self.write_pair(environ=environ)
         result = self.run_case('preflight_and_restart')
         self.assert_valid_combined_run(result)
+
+    def test_f12_automatic_sys_path_shadow_aborts_before_fetch_and_restart(self):
+        cases = {
+            'zip': 'lib/python312.zip',
+            'stdlib': 'lib/python3.12',
+            'dynload': 'lib/python3.12/lib-dynload',
+        }
+        for name, relative in cases.items():
+            with self.subTest(name=name):
+                self._new_case(f'f12-{name}')
+                foreign_directory = self.venv / relative
+                foreign_directory.mkdir(parents=True, exist_ok=True)
+                marker = self.case_dir / f'{name}-executed'
+                (foreign_directory / 'gunicorn.py').write_text(
+                    'from pathlib import Path\n'
+                    f'Path({str(marker)!r}).write_text("executed")\n'
+                )
+                self.write_pair()
+                result = self.run_case('preflight_and_restart')
+                self.assert_aborts_without_fetch_or_restart(result)
+                self.assertFalse(marker.exists())
+
+    def test_f10_automatic_external_path_aborts_before_fetch_and_restart(self):
+        self._new_case('f10-automatic-external-path')
+        foreign = self.case_dir / 'foreign-auto'
+        foreign.mkdir()
+        marker = self.case_dir / 'foreign-executed'
+        (foreign / 'gunicorn.py').write_text(
+            'from pathlib import Path\n'
+            f'Path({str(marker)!r}).write_text("executed")\n'
+        )
+        site_packages = self.venv / 'lib' / 'python3.12' / 'site-packages'
+        (self.venv / 'bin' / 'import-paths').write_text(
+            f'{foreign}\n'
+            f'{self.venv}/lib/python312.zip\n'
+            f'{self.venv}/lib/python3.12\n'
+            f'{self.venv}/lib/python3.12/lib-dynload\n'
+            f'{site_packages}\n'
+        )
+        self.write_pair()
+        result = self.run_case('preflight_and_restart')
+        self.assert_aborts_without_fetch_or_restart(result)
+        self.assertFalse(marker.exists())
+
+    def _clean_python_environment(self):
+        environment = os.environ.copy()
+        for key in list(environment):
+            if key.startswith('PYTHON'):
+                environment.pop(key)
+        environment['PYTHONDONTWRITEBYTECODE'] = '1'
+        return environment
+
+    def _copy_python_base(self, base):
+        major, minor = sys.version_info.major, sys.version_info.minor
+        binary_name = f'python{major}.{minor}'
+        bin_directory = base / 'bin'
+        bin_directory.mkdir(parents=True)
+        binary = bin_directory / binary_name
+        shutil.copy2(sys.executable, binary)
+        for name in dict.fromkeys(('python', 'python3', f'python{major}')):
+            (bin_directory / name).symlink_to(binary_name)
+
+        base_prefix = Path(sys.base_prefix)
+        stdlib = Path(sysconfig.get_path('stdlib'))
+        relative_stdlib = stdlib.relative_to(base_prefix)
+        shutil.copytree(
+            stdlib,
+            base / relative_stdlib,
+            ignore=shutil.ignore_patterns(
+                '__pycache__', '*.pyc', 'site-packages'
+            ),
+        )
+
+        library_directory = Path(
+            sysconfig.get_config_var('LIBDIR') or base_prefix / 'lib'
+        )
+        for key in ('LDLIBRARY', 'INSTSONAME'):
+            name = sysconfig.get_config_var(key)
+            if not name:
+                continue
+            source = library_directory / name
+            if source.is_file():
+                destination = base / 'lib' / name
+                destination.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(source, destination)
+        return binary, base / relative_stdlib
+
+    def test_f12_real_loader_rejects_automatic_path_shadowing(self):
+        environment = self._clean_python_environment()
+        base = self.root / 'python-home'
+        base_python, stdlib = self._copy_python_base(base)
+        environment['LD_LIBRARY_PATH'] = str(base / 'lib')
+        venv = self.root / 'real-venv'
+        created = subprocess.run(
+            [
+                str(base_python), '-I', '-B', '-m', 'venv',
+                '--without-pip', str(venv),
+            ],
+            env=environment,
+            text=True,
+            capture_output=True,
+            timeout=60,
+            check=False,
+        )
+        self.assertEqual(
+            created.returncode,
+            0,
+            msg=f'stdout:\n{created.stdout}\nstderr:\n{created.stderr}',
+        )
+        python = venv / 'bin' / 'python'
+        queried = subprocess.run(
+            [
+                str(python), '-I', '-S', '-B', '-c',
+                'import json, site, sys; '
+                'print(json.dumps({"paths": sys.path, '
+                '"site": site.getsitepackages([sys.argv[1]])}))',
+                str(venv),
+            ],
+            env=environment,
+            text=True,
+            capture_output=True,
+            timeout=15,
+            check=False,
+        )
+        self.assertEqual(
+            queried.returncode,
+            0,
+            msg=f'stdout:\n{queried.stdout}\nstderr:\n{queried.stderr}',
+        )
+        query = json.loads(queried.stdout)
+        automatic_paths = [Path(value) for value in query['paths']]
+        site_paths = [Path(value) for value in query['site']]
+        self.assertGreater(len(site_paths), 0)
+        package = site_paths[0] / 'gunicorn'
+        package.mkdir(parents=True)
+        (package / '__init__.py').write_text('')
+
+        function_names = (
+            'canonical_absolute_path',
+            'path_is_within',
+            'active_venv_site_packages',
+            'gunicorn_site_packages_unambiguous',
+            'gunicorn_automatic_import_origin_unambiguous',
+        )
+        functions = '\n'.join(
+            self._extract_function(name) for name in function_names
+        )
+        harness = self.root / 'f12-real-harness.sh'
+        harness.write_text(
+            '#!/bin/bash\nset -euo pipefail\n'
+            + functions
+            + '\nACTIVE_VENV_DIR="$1"\n'
+            + 'ACTIVATED_VENV_DIR="$1"\n'
+            + 'gunicorn_automatic_import_origin_unambiguous\n'
+        )
+
+        def run_harness():
+            return subprocess.run(
+                ['bash', '--noprofile', '--norc', str(harness), str(venv)],
+                env=environment,
+                text=True,
+                capture_output=True,
+                timeout=20,
+                check=False,
+            )
+
+        positive = run_harness()
+        self.assertEqual(
+            positive.returncode,
+            0,
+            msg=f'stdout:\n{positive.stdout}\nstderr:\n{positive.stderr}',
+        )
+
+        major, minor = sys.version_info.major, sys.version_info.minor
+        zip_path = stdlib.parent / f'python{major}{minor}.zip'
+        dynload = stdlib / 'lib-dynload'
+        self.assertIn(zip_path, automatic_paths)
+        self.assertIn(stdlib, automatic_paths)
+        self.assertIn(dynload, automatic_paths)
+        cases = (
+            ('zip-directory', zip_path),
+            ('stdlib', stdlib),
+            ('dynload', dynload),
+            ('zip-archive', zip_path),
+        )
+        for name, path in cases:
+            with self.subTest(name=name):
+                marker = self.root / f'{name}-executed'
+                foreign = None
+                created_directory = False
+                try:
+                    foreign_code = (
+                        'from pathlib import Path\n'
+                        f'Path({str(marker)!r}).write_text("executed")\n'
+                    )
+                    if name == 'zip-archive':
+                        self.assertFalse(path.exists())
+                        with zipfile.ZipFile(path, 'w') as archive:
+                            archive.writestr('gunicorn.py', foreign_code)
+                        foreign = path
+                    else:
+                        created_directory = not path.exists()
+                        path.mkdir(parents=True, exist_ok=True)
+                        foreign = path / 'gunicorn.py'
+                        foreign.write_text(foreign_code)
+
+                    control = subprocess.run(
+                        [str(python), '-I', '-B', '-c', 'import gunicorn'],
+                        env=environment,
+                        text=True,
+                        capture_output=True,
+                        timeout=15,
+                        check=False,
+                    )
+                    self.assertEqual(
+                        control.returncode,
+                        0,
+                        msg=(
+                            f'stdout:\n{control.stdout}\n'
+                            f'stderr:\n{control.stderr}'
+                        ),
+                    )
+                    self.assertTrue(
+                        marker.exists(),
+                        'Der Kontrollimport lud nicht das Fremdmodul.',
+                    )
+                    marker.unlink()
+
+                    result = run_harness()
+                    self.assertNotEqual(
+                        result.returncode,
+                        0,
+                        msg=(
+                            f'stdout:\n{result.stdout}\n'
+                            f'stderr:\n{result.stderr}'
+                        ),
+                    )
+                    self.assertFalse(
+                        marker.exists(),
+                        'Die Loader-Prüfung führte Fremdcode aus.',
+                    )
+                finally:
+                    marker.unlink(missing_ok=True)
+                    if foreign is not None:
+                        foreign.unlink(missing_ok=True)
+                    if created_directory:
+                        path.rmdir()
+
+                positive = run_harness()
+                self.assertEqual(
+                    positive.returncode,
+                    0,
+                    msg=(
+                        f'stdout:\n{positive.stdout}\n'
+                        f'stderr:\n{positive.stderr}'
+                    ),
+                )
+
+    def test_f10_real_pth_and_process_path_regressions(self):
+        environment = self._clean_python_environment()
+        base = self.root / 'f10-python-home'
+        base_python, stdlib = self._copy_python_base(base)
+        environment['LD_LIBRARY_PATH'] = str(base / 'lib')
+        venv = self.root / 'f10-real-venv'
+        created = subprocess.run(
+            [
+                str(base_python), '-I', '-B', '-m', 'venv',
+                '--without-pip', str(venv),
+            ],
+            env=environment,
+            text=True,
+            capture_output=True,
+            timeout=60,
+            check=False,
+        )
+        self.assertEqual(
+            created.returncode,
+            0,
+            msg=f'stdout:\n{created.stdout}\nstderr:\n{created.stderr}',
+        )
+        python = venv / 'bin' / 'python'
+        queried = subprocess.run(
+            [
+                str(python), '-I', '-S', '-B', '-c',
+                'import json, site, sys; '
+                'print(json.dumps(site.getsitepackages([sys.argv[1]])))',
+                str(venv),
+            ],
+            env=environment,
+            text=True,
+            capture_output=True,
+            timeout=15,
+            check=False,
+        )
+        self.assertEqual(
+            queried.returncode,
+            0,
+            msg=f'stdout:\n{queried.stdout}\nstderr:\n{queried.stderr}',
+        )
+        site_paths = [Path(value) for value in json.loads(queried.stdout)]
+        self.assertGreater(len(site_paths), 0)
+        package = site_paths[0] / 'gunicorn'
+        package.mkdir(parents=True)
+        (package / '__init__.py').write_text('')
+        app = self.root / 'f10-app'
+        app.mkdir()
+
+        function_names = (
+            'canonical_absolute_path',
+            'path_is_within',
+            'active_venv_site_packages',
+            'gunicorn_site_packages_unambiguous',
+            'gunicorn_automatic_import_origin_unambiguous',
+        )
+        functions = '\n'.join(
+            self._extract_function(name) for name in function_names
+        )
+        harness = self.root / 'f10-real-harness.sh'
+        harness.write_text(
+            '#!/bin/bash\nset -euo pipefail\n'
+            + functions
+            + '\nACTIVE_VENV_DIR="$1"\n'
+            + 'ACTIVATED_VENV_DIR="$1"\n'
+            + 'gunicorn_automatic_import_origin_unambiguous "$2" "$3"\n'
+        )
+
+        def run_harness(pythonpath=''):
+            return subprocess.run(
+                [
+                    'bash', '--noprofile', '--norc', str(harness),
+                    str(venv), str(app), pythonpath,
+                ],
+                env=environment,
+                text=True,
+                capture_output=True,
+                timeout=20,
+                check=False,
+            )
+
+        def run_control(
+            code,
+            extra_environment=None,
+            isolated=False,
+            enable_user_site=False,
+            executable=None,
+        ):
+            control_environment = environment.copy()
+            if extra_environment:
+                control_environment.update(extra_environment)
+            arguments = [str(executable or python)]
+            if isolated:
+                arguments.append('-I')
+            elif not enable_user_site:
+                arguments.append('-s')
+            if enable_user_site:
+                control_environment.pop('PYTHONNOUSERSITE', None)
+            else:
+                control_environment['PYTHONNOUSERSITE'] = '1'
+            arguments.extend(['-B', '-c', code])
+            return subprocess.run(
+                arguments,
+                cwd=app,
+                env=control_environment,
+                text=True,
+                capture_output=True,
+                timeout=15,
+                check=False,
+            )
+
+        def assert_control(result, markers=()):
+            self.assertEqual(
+                result.returncode,
+                0,
+                msg=f'stdout:\n{result.stdout}\nstderr:\n{result.stderr}',
+            )
+            for marker in markers:
+                self.assertTrue(marker.exists(), f'Kontrollmarker fehlt: {marker}')
+                marker.unlink()
+
+        def assert_rejected(result, markers=()):
+            self.assertNotEqual(
+                result.returncode,
+                0,
+                msg=f'stdout:\n{result.stdout}\nstderr:\n{result.stderr}',
+            )
+            for marker in markers:
+                self.assertFalse(
+                    marker.exists(),
+                    f'Die Loader-Prüfung führte Fremdcode aus: {marker}',
+                )
+
+        positive = run_harness()
+        self.assertEqual(
+            positive.returncode,
+            0,
+            msg=f'stdout:\n{positive.stdout}\nstderr:\n{positive.stderr}',
+        )
+
+        helpers = venv / 'helpers'
+        helpers.mkdir()
+        (helpers / 'pth_helper.py').write_text('VALUE = "safe-pth"\n')
+        pth = site_paths[0] / 'zz-regression.pth'
+        try:
+            pth.write_text(os.path.relpath(helpers, site_paths[0]) + '\n')
+            assert_control(run_control(
+                'import pth_helper; assert pth_helper.VALUE == "safe-pth"',
+                isolated=True,
+            ))
+            positive = run_harness()
+            self.assertEqual(
+                positive.returncode,
+                0,
+                msg=f'stdout:\n{positive.stdout}\nstderr:\n{positive.stderr}',
+            )
+        finally:
+            pth.unlink(missing_ok=True)
+
+        external = self.root / 'external-pth'
+        external.mkdir()
+        external_marker = self.root / 'external-helper-executed'
+        (external / 'external_helper.py').write_text(
+            'from pathlib import Path\n'
+            f'Path({str(external_marker)!r}).write_text("executed")\n'
+        )
+        try:
+            pth.write_text(str(external) + '\n')
+            assert_control(
+                run_control('import external_helper', isolated=True),
+                (external_marker,),
+            )
+            assert_rejected(run_harness(), (external_marker,))
+        finally:
+            pth.unlink(missing_ok=True)
+            external_marker.unlink(missing_ok=True)
+
+        foreign = self.root / 'foreign-auto'
+        foreign.mkdir()
+        foreign_marker = self.root / 'foreign-auto-executed'
+        (foreign / 'gunicorn.py').write_text(
+            'from pathlib import Path\n'
+            f'Path({str(foreign_marker)!r}).write_text("executed")\n'
+            'VALUE = "foreign-auto"\n'
+        )
+        pth_marker = self.root / 'executable-pth-executed'
+        try:
+            pth.write_text(
+                'import pathlib, sys; '
+                f'pathlib.Path({str(pth_marker)!r}).write_text("executed"); '
+                f'sys.path.insert(0, {str(foreign)!r})\n'
+            )
+            assert_control(
+                run_control(
+                    'import gunicorn; assert gunicorn.VALUE == "foreign-auto"',
+                    isolated=True,
+                ),
+                (pth_marker, foreign_marker),
+            )
+            assert_rejected(run_harness(), (pth_marker, foreign_marker))
+        finally:
+            pth.unlink(missing_ok=True)
+            pth_marker.unlink(missing_ok=True)
+            foreign_marker.unlink(missing_ok=True)
+
+        real_pth = self.root / 'external-real.pth'
+        real_pth.write_text(str(external) + '\n')
+        try:
+            pth.symlink_to(real_pth)
+            assert_control(
+                run_control('import external_helper', isolated=True),
+                (external_marker,),
+            )
+            assert_rejected(run_harness(), (external_marker,))
+        finally:
+            pth.unlink(missing_ok=True)
+            real_pth.unlink(missing_ok=True)
+            external_marker.unlink(missing_ok=True)
+
+        try:
+            pth.write_bytes(b'\xff\xfe\x00')
+            assert_rejected(run_harness())
+        finally:
+            pth.unlink(missing_ok=True)
+
+        sitecustomize = site_paths[0] / 'sitecustomize.py'
+        customize_marker = self.root / 'sitecustomize-executed'
+        try:
+            sitecustomize.write_text(
+                'from pathlib import Path\n'
+                f'Path({str(customize_marker)!r}).write_text("executed")\n'
+            )
+            assert_control(
+                run_control('import gunicorn', isolated=True),
+                (customize_marker,),
+            )
+            assert_rejected(run_harness(), (customize_marker,))
+        finally:
+            sitecustomize.unlink(missing_ok=True)
+            customize_marker.unlink(missing_ok=True)
+
+        usercustomize = site_paths[0] / 'usercustomize.py'
+        customize_marker = self.root / 'usercustomize-executed'
+        user_base = self.root / 'f10-user-base'
+        major, minor = sys.version_info.major, sys.version_info.minor
+        user_site = (
+            user_base / 'lib' / f'python{major}.{minor}' / 'site-packages'
+        )
+        user_site.mkdir(parents=True)
+        try:
+            usercustomize.write_text(
+                'from pathlib import Path\n'
+                f'Path({str(customize_marker)!r}).write_text("executed")\n'
+            )
+            assert_control(
+                run_control(
+                    'import gunicorn',
+                    extra_environment={
+                        'PYTHONUSERBASE': str(user_base),
+                        'PYTHONPATH': str(site_paths[0]),
+                    },
+                    enable_user_site=True,
+                    executable=base_python,
+                ),
+                (customize_marker,),
+            )
+            assert_rejected(run_harness(), (customize_marker,))
+        finally:
+            usercustomize.unlink(missing_ok=True)
+            customize_marker.unlink(missing_ok=True)
+
+        config = venv / 'pyvenv.cfg'
+        original_config = config.read_text()
+        system_site_queried = subprocess.run(
+            [
+                str(base_python), '-I', '-S', '-B', '-c',
+                'import json, site; print(json.dumps(site.getsitepackages()))',
+            ],
+            env=environment,
+            text=True,
+            capture_output=True,
+            timeout=15,
+            check=False,
+        )
+        self.assertEqual(
+            system_site_queried.returncode,
+            0,
+            msg=(
+                f'stdout:\n{system_site_queried.stdout}\n'
+                f'stderr:\n{system_site_queried.stderr}'
+            ),
+        )
+        base_site_paths = [
+            Path(value) for value in json.loads(system_site_queried.stdout)
+        ]
+        self.assertGreater(len(base_site_paths), 0)
+        base_site_paths[0].mkdir(parents=True, exist_ok=True)
+        base_sitecustomize = base_site_paths[0] / 'sitecustomize.py'
+        system_site_marker = self.root / 'system-sitecustomize-executed'
+        try:
+            enabled_config = original_config.replace(
+                'include-system-site-packages = false',
+                'include-system-site-packages = true',
+            )
+            self.assertNotEqual(enabled_config, original_config)
+            config.write_text(enabled_config)
+            base_sitecustomize.write_text(
+                'from pathlib import Path\n'
+                f'Path({str(system_site_marker)!r}).write_text("executed")\n'
+            )
+            assert_control(
+                run_control('import gunicorn', isolated=True),
+                (system_site_marker,),
+            )
+            assert_rejected(run_harness(), (system_site_marker,))
+        finally:
+            config.write_text(original_config)
+            base_sitecustomize.unlink(missing_ok=True)
+            system_site_marker.unlink(missing_ok=True)
+
+        cwd_marker = self.root / 'cwd-foreign-executed'
+        cwd_foreign = app / 'gunicorn.py'
+        try:
+            cwd_foreign.write_text(
+                'from pathlib import Path\n'
+                f'Path({str(cwd_marker)!r}).write_text("executed")\n'
+            )
+            assert_control(
+                run_control('import gunicorn'),
+                (cwd_marker,),
+            )
+            assert_rejected(run_harness(), (cwd_marker,))
+        finally:
+            cwd_foreign.unlink(missing_ok=True)
+            cwd_marker.unlink(missing_ok=True)
+
+        pythonpath_foreign = self.root / 'pythonpath-foreign'
+        pythonpath_foreign.mkdir()
+        pythonpath_marker = self.root / 'pythonpath-foreign-executed'
+        (pythonpath_foreign / 'gunicorn.py').write_text(
+            'from pathlib import Path\n'
+            f'Path({str(pythonpath_marker)!r}).write_text("executed")\n'
+        )
+        try:
+            assert_control(
+                run_control(
+                    'import gunicorn',
+                    extra_environment={'PYTHONPATH': str(pythonpath_foreign)},
+                ),
+                (pythonpath_marker,),
+            )
+            assert_rejected(
+                run_harness(str(pythonpath_foreign)),
+                (pythonpath_marker,),
+            )
+        finally:
+            pythonpath_marker.unlink(missing_ok=True)
+
+        assert_control(run_control(
+            'import pth_helper; assert pth_helper.VALUE == "safe-pth"',
+            extra_environment={'PYTHONPATH': str(helpers)},
+        ))
+        positive = run_harness(str(helpers))
+        self.assertEqual(
+            positive.returncode,
+            0,
+            msg=f'stdout:\n{positive.stdout}\nstderr:\n{positive.stderr}',
+        )
+        positive = run_harness()
+        self.assertEqual(
+            positive.returncode,
+            0,
+            msg=f'stdout:\n{positive.stdout}\nstderr:\n{positive.stderr}',
+        )
 
     def test_f09_known_old_workers_drain_before_strict_readiness(self):
         for case_name in ('worker_transient_readiness', 'worker_old_valid_drain'):

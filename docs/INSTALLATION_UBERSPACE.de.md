@@ -269,8 +269,9 @@ Das Skript führt folgende kontrollierte Schritte aus:
    durchläuft dieselben Identitäts-, Interpreter- und Umgebungsprüfungen wie der
    Master. Bei abweichendem Interpreter oder `VIRTUAL_ENV`, fehlendem
    `PYTHONNOUSERSITE=1`, unzulässigen Werten in `PYTHONPATH` oder
-   `GUNICORN_CMD_ARGS`, gesetztem `PYTHONHOME`, doppelten sicherheitsrelevanten
-   Umgebungsvariablen, user-lokalen Paketpfaden, `ps`-Fehlern, leerer Prozessumgebung, fehlendem
+   `GUNICORN_CMD_ARGS`, gesetztem `PYTHONHOME`, `PYTHONSAFEPATH` oder
+   `PYTHONPLATLIBDIR`, doppelten sicherheitsrelevanten Umgebungsvariablen,
+   user-lokalen Paketpfaden, `ps`-Fehlern, leerer Prozessumgebung, fehlendem
    `PATH`/`HOME` oder nicht eindeutiger `/proc`-Prüfung bricht das Skript vor
    Fetch, Backup, Merge und Neustart ab.
    Die Schreibweise `--limit-request-field_size` mit Underscore zwischen
@@ -278,6 +279,22 @@ Das Skript führt folgende kontrollierte Schritte aus:
    Als `site-packages` akzeptiert das Skript ausschließlich Pfade, die
    `venv/bin/python` selbst meldet. Über diese Pfade muss genau ein
    reguläres Gunicorn-Paket ohne konkurrierende Moduldatei nachweisbar sein.
+   Zusätzlich prüft das Skript sämtliche automatischen `sys.path`-Bestandteile
+   einschließlich `pythonXY.zip`, Standardbibliothek, `lib-dynload` und durch
+   `.pth`-Dateien ergänzter Pfade. Der validierte Prozess-CWD und `PYTHONPATH`
+   werden in ihrer realen Reihenfolge rekonstruiert. Genau eine reguläre
+   `pyvenv.cfg` muss `include-system-site-packages = false` eindeutig setzen;
+   fehlende, doppelte, nicht reguläre oder abweichende Konfiguration bricht ab.
+   Mit `-I -S`, `io.open_code`, `site.makepath` und `PathFinder.find_spec`
+   ermittelt das Skript die
+   Loader-Herkunft je Pfad und für die gesamte Suchreihenfolge, ohne Gunicorn
+   oder Customization-Module auszuführen. `.pth`-Dateien werden nur lesend
+   verarbeitet. Reine Pfadzeilen sind nur im validierten App-Baum oder in einem
+   der beiden vertrauten venv-Bäume zulässig. Ausführbare Importzeilen, nicht
+   reguläre oder nicht UTF-8-kodierte `.pth`-Dateien, externe Pfade sowie
+   sichtbare `sitecustomize`- und `usercustomize`-Specs brechen fail-closed ab.
+   Pfade werden kanonisiert und dedupliziert. Jeder fremde Gunicorn-Kandidat und
+   jede abweichende Gesamtherkunft bricht vor Fetch und Neustart ab.
    Ein Generationstoken aus Boot-ID und numerischer Prozessstartzeit wird
    ebenfalls vor Fetch erfasst. `flock` verhindert ein zweites gleichzeitiges
    Update.
@@ -391,9 +408,12 @@ und Shell-Metazeichen sind unzulässig. Jede argv- und Env-Option wird
 validiert, auch wenn eine spätere Option sie überschreibt. Eine leere
 Prozessumgebung, fehlendes `PATH` oder `HOME`, fehlendes oder abweichendes
 `PYTHONNOUSERSITE=1`, unzulässiges `GUNICORN_CMD_ARGS`, gesetztes `PYTHONHOME`,
-doppelte sicherheitsrelevante Umgebungsvariablen sowie ein `ps`-Fehlerstatus
-brechen ab. `VIRTUAL_ENV` darf bei einem absolut nachgewiesenen Interpreter aus
-der aktivierten venv fehlen. Die Prozessstartzeit im Generationstoken muss aus
+`PYTHONSAFEPATH` oder `PYTHONPLATLIBDIR`, doppelte sicherheitsrelevante
+Umgebungsvariablen sowie ein `ps`-Fehlerstatus brechen ab. Schon das
+Vorhandensein von `PYTHONSAFEPATH` oder `PYTHONPLATLIBDIR`, auch mit leerem
+Wert, wird abgelehnt, weil diese Variablen die Suchpfad-Rekonstruktion
+verändern können. `VIRTUAL_ENV` darf bei einem absolut nachgewiesenen
+Interpreter aus der aktivierten venv fehlen. Die Prozessstartzeit im Generationstoken muss aus
 Ziffern bestehen; leere, negative oder nichtnumerische Werte werden abgelehnt.
 
 `setproctitle` kann den Startbefehl durch einen Prozesstitel wie

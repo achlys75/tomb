@@ -108,6 +108,40 @@ class UpdateScriptContractTests(SimpleTestCase):
         self.assertIn('parse_gunicorn_cmd_args "$process_gunicorn_cmd_args"', self.script)
         self.assertIn('validate_gunicorn_options "$process_home_real"', self.script)
 
+    def test_f12_automatic_import_origin_uses_the_real_loader(self):
+        start = self.script.index(
+            'gunicorn_automatic_import_origin_unambiguous() {'
+        )
+        end = self.script.index('\n}\n', start) + 3
+        function = self.script[start:end]
+        self.assertIn('"$expected_python" -I -S -c', function)
+        self.assertIn('paths.extend(sys.path)', function)
+        self.assertIn('site.getsitepackages([active_root])', function)
+        self.assertIn('io.open_code(fullname)', function)
+        self.assertIn('os.path.join(active_root, "pyvenv.cfg")', function)
+        self.assertIn('if system_site_values != ["false"]:', function)
+        self.assertIn('site.makepath(sitedir, line)', function)
+        self.assertIn('raise ValueError("executable .pth line")', function)
+        self.assertIn('raise ValueError("external .pth path")', function)
+        self.assertIn('path_within(canonical_directory, root)', function)
+        self.assertIn(
+            'for module_name in ("sitecustomize", "usercustomize"):',
+            function,
+        )
+        self.assertIn(
+            'PathFinder.find_spec("gunicorn", [path])', function
+        )
+        self.assertIn('PathFinder.find_spec("gunicorn", paths)', function)
+        self.assertIn('seen_paths', function)
+        self.assertIn('trusted_candidates', function)
+        check = self.script.index(
+            'if ! gunicorn_automatic_import_origin_unambiguous '
+            '"$process_cwd_real" "$process_pythonpath"; then'
+        )
+        self.assertLess(check, self.script.index('git fetch origin --tags'))
+        self.assertIn('[ "$pythonsafepath_seen" -eq 0 ]', self.script)
+        self.assertIn('[ "$pythonplatlibdir_seen" -eq 0 ]', self.script)
+
     def test_update_is_serialized_and_uses_readiness(self):
         self.assertIn('flock -n 9', self.script)
         self.assertIn('http://127.0.0.1:${PORT}/readiness/', self.script)

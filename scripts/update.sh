@@ -343,6 +343,283 @@ gunicorn_site_packages_candidate_present() {
     return 1
 }
 
+# Die tatsächliche Importherkunft wird mit dem vertrauten Interpreter und dem
+# echten PathFinder geprüft, ohne Gunicorn oder Customization-Module auszuführen.
+# -I -S verhindert zunächst PYTHONPATH, CWD, sitecustomize, usercustomize und
+# .pth-Ausführung. Die venv-Konfiguration muss system site-packages eindeutig
+# deaktivieren. Der bereits validierte Prozess-CWD und PYTHONPATH werden
+# anschließend in ihrer realen Reihenfolge ergänzt. .pth-Dateien werden nur
+# lesend geparst: Pfadzeilen werden wie von site.makepath behandelt, ausführbare
+# Importzeilen, nicht reguläre Dateien und nicht UTF-8-kodierte Dateien brechen
+# fail-closed ab. Reine .pth-Pfadzeilen sind nur im validierten App-Baum
+# oder in einem der beiden vertrauten venv-Bäume zulässig. sitecustomize und
+# usercustomize werden als sichtbare Specs abgelehnt, niemals importiert. Jeder
+# Gunicorn-Kandidat außerhalb der vertrauten site-packages und jede abweichende
+# Gesamtherkunft bricht ab.
+gunicorn_automatic_import_origin_unambiguous() {
+    local active_root activated_root expected_python output site_packages_output
+    local process_cwd="${1:-}" process_pythonpath="${2:-}"
+    local record record_type path origin kind extra
+    local selected_path selected_origin selected_kind selected_extra
+    local canonical_path canonical_origin expected_origin trusted_origin=''
+    local site_path duplicate site_match index
+    local trusted_candidates=0
+    local -a records=() site_paths=()
+    local -a seen_paths=() seen_origins=() seen_kinds=()
+
+    active_root=$(canonical_absolute_path "$ACTIVE_VENV_DIR") || return 1
+    activated_root="$active_root"
+    if [ -n "${ACTIVATED_VENV_DIR:-}" ]; then
+        activated_root=$(canonical_absolute_path "$ACTIVATED_VENV_DIR") || return 1
+    fi
+    expected_python="$active_root/bin/python"
+    [ -f "$expected_python" ] && [ -x "$expected_python" ] || return 1
+    output=$("$expected_python" -I -S -c '
+import importlib.machinery
+import io
+import os
+import site
+import stat
+import sys
+
+separator = "\x1f"
+process_cwd = sys.argv[1]
+process_pythonpath = sys.argv[2]
+activated_root = sys.argv[3]
+active_root = sys.argv[4]
+config_files = []
+for fullname in (
+    os.path.join(active_root, "bin", "pyvenv.cfg"),
+    os.path.join(active_root, "pyvenv.cfg"),
+):
+    try:
+        status = os.lstat(fullname)
+    except FileNotFoundError:
+        continue
+    if not stat.S_ISREG(status.st_mode):
+        raise OSError("non-regular pyvenv.cfg")
+    config_files.append(fullname)
+if len(config_files) != 1:
+    raise ValueError("ambiguous pyvenv.cfg")
+with io.open_code(config_files[0]) as handle:
+    config_content = handle.read().decode("utf-8")
+system_site_values = []
+for line in config_content.splitlines():
+    if "=" in line:
+        key, _, value = line.partition("=")
+        if key.strip().lower() == "include-system-site-packages":
+            system_site_values.append(value.strip().lower())
+if system_site_values != ["false"]:
+    raise ValueError("system site-packages are not unambiguously disabled")
+paths = []
+
+def absolute_path(value, label):
+    if not value or not os.path.isabs(value):
+        raise ValueError(label)
+    if separator in value or "\n" in value or "\r" in value:
+        raise ValueError("ambiguous import path")
+    return value
+
+if process_cwd:
+    paths.append(absolute_path(process_cwd, "relative process cwd"))
+if process_pythonpath:
+    for value in process_pythonpath.split(os.pathsep):
+        paths.append(absolute_path(value, "invalid PYTHONPATH entry"))
+paths.extend(sys.path)
+
+trusted_roots = []
+for value in (process_cwd, activated_root, active_root):
+    if value:
+        root = os.path.realpath(absolute_path(value, "relative trusted root"))
+        if root not in trusted_roots:
+            trusted_roots.append(root)
+
+def path_within(path, root):
+    try:
+        return os.path.commonpath((path, root)) == root
+    except ValueError:
+        return False
+
+def path_key(path):
+    return site.makepath(path)[1]
+
+known_paths = set()
+for path in paths:
+    if os.path.exists(path):
+        known_paths.add(path_key(path))
+
+def read_pth(fullname):
+    status = os.lstat(fullname)
+    if not stat.S_ISREG(status.st_mode):
+        raise OSError("non-regular .pth file")
+    with io.open_code(fullname) as handle:
+        content = handle.read()
+    return content.decode("utf-8-sig")
+
+def process_pth(sitedir, name):
+    fullname = os.path.join(sitedir, name)
+    content = read_pth(fullname)
+    for line in content.splitlines():
+        if line.startswith("#") or not line.strip():
+            continue
+        if line.startswith(("import ", "import\t")):
+            raise ValueError("executable .pth line")
+        line = line.rstrip()
+        directory, key = site.makepath(sitedir, line)
+        if key not in known_paths and os.path.exists(directory):
+            canonical_directory = os.path.realpath(directory)
+            if not any(
+                path_within(canonical_directory, root) for root in trusted_roots
+            ):
+                raise ValueError("external .pth path")
+            paths.append(directory)
+            known_paths.add(key)
+
+for sitedir in site.getsitepackages([active_root]):
+    absolute_path(sitedir, "relative site-packages path")
+    paths.append(sitedir)
+    if os.path.exists(sitedir):
+        known_paths.add(path_key(sitedir))
+    if not os.path.isdir(sitedir):
+        continue
+    names = [
+        name for name in os.listdir(sitedir)
+        if name.endswith(".pth") and not name.startswith(".")
+    ]
+    for name in sorted(names):
+        process_pth(sitedir, name)
+
+records = []
+
+def spec_values(spec):
+    if spec is None:
+        return "none", ""
+    origin = spec.origin or ""
+    locations = spec.submodule_search_locations
+    if not origin:
+        return "namespace", ""
+    if locations is not None and os.path.basename(origin) == "__init__.py":
+        return "package", origin
+    return "module", origin
+
+def add_record(record_type, path, origin, kind):
+    values = (record_type, path, origin, kind)
+    if any(not isinstance(value, str) for value in values):
+        raise ValueError("non-string import record")
+    if any(separator in value or "\n" in value or "\r" in value for value in values):
+        raise ValueError("ambiguous import record")
+    records.append(separator.join(values))
+
+for path in paths:
+    absolute_path(path, "relative automatic import path")
+    if os.path.lexists(path):
+        if not os.path.exists(path):
+            raise OSError("broken automatic import path")
+        if os.path.isdir(path):
+            with os.scandir(path):
+                pass
+        elif not os.path.isfile(path):
+            raise OSError("non-regular automatic import path")
+        else:
+            with open(path, "rb"):
+                pass
+    spec = importlib.machinery.PathFinder.find_spec("gunicorn", [path])
+    kind, origin = spec_values(spec)
+    add_record("PATH", path, origin, kind)
+
+for module_name in ("sitecustomize", "usercustomize"):
+    for path in paths:
+        spec = importlib.machinery.PathFinder.find_spec(module_name, [path])
+        if spec is not None:
+            raise ValueError("customize module in automatic import path")
+
+selected = importlib.machinery.PathFinder.find_spec("gunicorn", paths)
+selected_kind, selected_origin = spec_values(selected)
+add_record("SELECTED", "", selected_origin, selected_kind)
+print(records.pop() + "\n" + "\n".join(records))
+' "$process_cwd" "$process_pythonpath" "$activated_root" "$active_root" 2>/dev/null) || return 1
+    [ -n "$output" ] || return 1
+    mapfile -t records <<< "$output"
+    [ "${#records[@]}" -gt 1 ] || return 1
+
+    IFS=$'\x1f' read -r record_type selected_path selected_origin selected_kind selected_extra <<< "${records[0]}"
+    [ "$record_type" = 'SELECTED' ] || return 1
+    [ -z "$selected_path" ] && [ -z "$selected_extra" ] || return 1
+    [ "$selected_kind" = 'package' ] && [ -n "$selected_origin" ] || return 1
+    selected_origin=$(canonical_absolute_path "$selected_origin") || return 1
+
+    site_packages_output=$(active_venv_site_packages) || return 1
+    [ -n "$site_packages_output" ] || return 1
+    mapfile -t site_paths <<< "$site_packages_output"
+    [ "${#site_paths[@]}" -gt 0 ] || return 1
+    site_match=1
+    for site_path in "${site_paths[@]}"; do
+        [ -n "$site_path" ] || return 1
+        expected_origin=$(canonical_absolute_path "$site_path/gunicorn/__init__.py") || return 1
+        if [ "$selected_origin" = "$expected_origin" ]; then
+            site_match=0
+        fi
+    done
+    [ "$site_match" -eq 0 ] || return 1
+
+    for record in "${records[@]:1}"; do
+        [ -n "$record" ] || return 1
+        IFS=$'\x1f' read -r record_type path origin kind extra <<< "$record"
+        [ "$record_type" = 'PATH' ] || return 1
+        [ -n "$path" ] && [ -z "$extra" ] || return 1
+        case "$kind" in
+            none|namespace)
+                [ -z "$origin" ] || return 1
+                ;;
+            package|module)
+                [ -n "$origin" ] || return 1
+                ;;
+            *)
+                return 1
+                ;;
+        esac
+        canonical_path=$(canonical_absolute_path "$path") || return 1
+        canonical_origin=''
+        if [ -n "$origin" ]; then
+            canonical_origin=$(canonical_absolute_path "$origin") || return 1
+        fi
+
+        duplicate=0
+        for index in "${!seen_paths[@]}"; do
+            if [ "$canonical_path" = "${seen_paths[$index]}" ]; then
+                [ "$kind" = "${seen_kinds[$index]}" ] && \
+                    [ "$canonical_origin" = "${seen_origins[$index]}" ] || return 1
+                duplicate=1
+                break
+            fi
+        done
+        [ "$duplicate" -eq 0 ] || continue
+        seen_paths+=("$canonical_path")
+        seen_origins+=("$canonical_origin")
+        seen_kinds+=("$kind")
+
+        site_match=1
+        for site_path in "${site_paths[@]}"; do
+            if [ "$canonical_path" = "$site_path" ]; then
+                site_match=0
+                break
+            fi
+        done
+        if [ "$site_match" -eq 0 ]; then
+            [ "$kind" = 'package' ] || return 1
+            expected_origin=$(canonical_absolute_path "$canonical_path/gunicorn/__init__.py") || return 1
+            [ "$canonical_origin" = "$expected_origin" ] || return 1
+            gunicorn_site_packages_unambiguous "$canonical_path" || return 1
+            trusted_candidates=$((trusted_candidates + 1))
+            trusted_origin="$canonical_origin"
+        else
+            [ "$kind" = 'none' ] || return 1
+        fi
+    done
+
+    [ "$trusted_candidates" -eq 1 ] || return 1
+    [ -n "$trusted_origin" ] && [ "$selected_origin" = "$trusted_origin" ]
+}
 # Python-Suchpfade müssen vorhandene, absolute und kanonisch auflösbare
 # Verzeichnisse innerhalb der vertrauten App- oder venv-Bäume sein. Externe
 # Pfade und user-site bleiben ausgeschlossen. Eine Gunicorn-Moduldatei oder ein
@@ -755,8 +1032,10 @@ check_gunicorn_python_environment() {
     local process_args env_line
     local process_virtual_env='' process_path='' process_pythonpath='' process_pythonuserbase='' process_home=''
     local process_pythonnousersite='' process_gunicorn_cmd_args='' process_pythonhome=''
+    local process_pythonsafepath='' process_pythonplatlibdir=''
     local virtual_env_seen=0 path_seen=0 pythonpath_seen=0 pythonuserbase_seen=0
     local home_seen=0 pythonnousersite_seen=0 gunicorn_cmd_args_seen=0 pythonhome_seen=0
+    local pythonsafepath_seen=0 pythonplatlibdir_seen=0
     local argv0='' argv0_base='' resolved='' resolved_dir='' expected_python='' expected_bin_dir=''
     local process_venv_real='' active_venv_real='' activated_venv_real=''
     local process_cwd_real='' active_app_dir='' process_home_real='' canonical_entry=''
@@ -828,6 +1107,14 @@ check_gunicorn_python_environment() {
                 [ "$pythonhome_seen" -eq 0 ] || fail "Doppelte PYTHONHOME-Angabe bei Gunicorn-Master $check_pid."
                 process_pythonhome="${env_line#*=}"; pythonhome_seen=1
                 ;;
+            PYTHONSAFEPATH=*)
+                [ "$pythonsafepath_seen" -eq 0 ] || fail "Doppelte PYTHONSAFEPATH-Angabe bei Gunicorn-Master $check_pid."
+                process_pythonsafepath="${env_line#*=}"; pythonsafepath_seen=1
+                ;;
+            PYTHONPLATLIBDIR=*)
+                [ "$pythonplatlibdir_seen" -eq 0 ] || fail "Doppelte PYTHONPLATLIBDIR-Angabe bei Gunicorn-Master $check_pid."
+                process_pythonplatlibdir="${env_line#*=}"; pythonplatlibdir_seen=1
+                ;;
         esac
     done
 
@@ -842,6 +1129,10 @@ check_gunicorn_python_environment() {
     fi
     [ "$pythonhome_seen" -eq 0 ] || \
         fail "PYTHONHOME ist bei Gunicorn-Master $check_pid bereits als Schlüssel vorhanden und nicht zulässig."
+    [ "$pythonsafepath_seen" -eq 0 ] || \
+        fail "PYTHONSAFEPATH ist bei Gunicorn-Master $check_pid nicht für die eindeutige Suchpfad-Rekonstruktion zulässig."
+    [ "$pythonplatlibdir_seen" -eq 0 ] || \
+        fail "PYTHONPLATLIBDIR ist bei Gunicorn-Master $check_pid nicht für die eindeutige site-packages-Rekonstruktion zulässig."
 
     # Der Standardsuchpfad für gunicorn.conf.py und die Modulauflösung von
     # '-m gunicorn' müssen eindeutig sein. Ein wechselnder Arbeitsordner,
@@ -952,6 +1243,9 @@ check_gunicorn_python_environment() {
     done <<< "$site_packages_output"
     [ "$site_package_candidates" -eq 1 ] || \
         fail "Gunicorn ist in den tatsächlichen site-packages nicht genau einmal eindeutig nachweisbar. Update abgebrochen."
+    if ! gunicorn_automatic_import_origin_unambiguous "$process_cwd_real" "$process_pythonpath"; then
+        fail "Automatische Python-Suchpfade oder die reale Gunicorn-Loader-Herkunft sind nicht eindeutig. Update abgebrochen."
+    fi
 
     if ! gunicorn_options_match "${argv[@]:4}"; then
         fail "Gunicorn-Master $check_pid verwendet unzulässige oder mehrdeutige Optionen nach der App."

@@ -263,14 +263,30 @@ The script performs these controlled steps:
    child undergoes the same identity, interpreter, and environment checks as the
    master. A different interpreter or `VIRTUAL_ENV`, missing
    `PYTHONNOUSERSITE=1`, invalid `PYTHONPATH` or `GUNICORN_CMD_ARGS` values, set
-   `PYTHONHOME`, duplicate security-relevant environment keys, user-local package
-   paths, a `ps` error status, an empty environment, missing `PATH` or `HOME`, or
+   `PYTHONHOME`, `PYTHONSAFEPATH`, or `PYTHONPLATLIBDIR`, duplicate
+   security-relevant environment keys, user-local package paths, a `ps` error
+   status, an empty environment, missing `PATH` or `HOME`, or
    ambiguous `/proc` data abort before fetch, backup, merge, and restart.
    The spelling `--limit-request-field_size` with an underscore between
    `field` and `size` is intentional and matches the Gunicorn parser.
    The script accepts only site-packages paths reported by `venv/bin/python`
    itself. Exactly one regular Gunicorn package without a competing module
-   file must be provable across these paths. The generation is derived from
+   file must be provable across these paths. It also checks every automatic
+   `sys.path` component, including `pythonXY.zip`, the standard library,
+   `lib-dynload`, and paths added by `.pth` files. The validated process CWD and
+   `PYTHONPATH` are reconstructed in their actual order. Exactly one regular
+   `pyvenv.cfg` must unambiguously set `include-system-site-packages = false`;
+   missing, duplicate, non-regular, or different configuration aborts. Using
+   `-I -S`, `io.open_code`, `site.makepath`, and `PathFinder.find_spec`, the
+   script determines the loader origin per path and for the complete search order
+   without executing Gunicorn or customization modules. `.pth` files are
+   processed read-only. Plain path entries are allowed only inside the validated
+   app tree or one of the two trusted venv trees. Executable import lines,
+   non-regular or non-UTF-8 `.pth` files, external paths, and visible
+   `sitecustomize` or `usercustomize` specs abort fail-closed. Paths are
+   canonicalized and deduplicated. Every foreign Gunicorn candidate and every
+   diverging overall origin aborts before fetch and restart.
+   The generation is derived from
    the kernel boot ID and a numeric process start time and detects PID reuse.
    Identity, environment, and generation are checked before restart, before
    every readiness request, and again after HTTP 200. After systemd and
@@ -371,10 +387,12 @@ Gunicorn, but only an unquoted, whitespace-separated subset of the allowlist is
 accepted. Quotes, backslashes, and shell metacharacters are prohibited. Every
 argv and environment option is validated, even when a later option overrides it.
 An empty process environment, missing `PATH` or `HOME`, missing or different
-`PYTHONNOUSERSITE=1`, invalid `GUNICORN_CMD_ARGS`, set `PYTHONHOME`, duplicate
-security-relevant environment variables, or a `ps` error status aborts.
-`VIRTUAL_ENV` may be absent with an absolutely verified interpreter from the
-activated venv. The process start time in the generation token must contain
+`PYTHONNOUSERSITE=1`, invalid `GUNICORN_CMD_ARGS`, set `PYTHONHOME`,
+`PYTHONSAFEPATH`, or `PYTHONPLATLIBDIR`, duplicate security-relevant environment
+variables, or a `ps` error status aborts. The presence of `PYTHONSAFEPATH` or
+`PYTHONPLATLIBDIR` is rejected even with an empty value because either variable
+can change search-path reconstruction. `VIRTUAL_ENV` may be absent with an
+absolutely verified interpreter from the activated venv. The process start time in the generation token must contain
 digits only; empty, negative, and nonnumeric values are rejected.
 
 `setproctitle` can replace the start command with a process title such as
