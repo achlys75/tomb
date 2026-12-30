@@ -5,6 +5,11 @@
 set -euo pipefail
 umask 077
 
+# Bereits beim Anlegen der venv und bei allen folgenden Python-Aufrufen keine
+# geerbten Interpreter-, Suchpfad- oder Gunicorn-Optionen auswerten.
+unset PYTHONHOME PYTHONPATH PYTHONUSERBASE GUNICORN_CMD_ARGS
+export PYTHONNOUSERSITE=1
+
 fail() {
     printf 'FEHLER: %s\n' "$*" >&2
     exit 1
@@ -161,6 +166,11 @@ Type=simple
 WorkingDirectory=$APP_DIR
 Environment=PYTHONUNBUFFERED=1
 Environment=PYTHONNOUSERSITE=1
+Environment=PYTHONPATH=
+Environment=GUNICORN_CMD_ARGS=
+Environment=VIRTUAL_ENV=$APP_DIR/venv
+UnsetEnvironment=PYTHONHOME
+UnsetEnvironment=PYTHONUSERBASE
 ExecStart=$APP_DIR/venv/bin/python -m gunicorn tomb.wsgi:application --bind 0.0.0.0:$PORT --workers 2 --access-logfile - --error-logfile -
 Restart=always
 RestartSec=5

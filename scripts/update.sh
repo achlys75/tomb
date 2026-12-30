@@ -7,6 +7,9 @@ umask 077
 
 BACKUP_FILE=''
 BACKUP_META=''
+PARSED_GUNICORN_CMD_ARGS=()
+HUP_OLD_WORKER_PIDS=()
+HUP_OLD_WORKER_GENERATIONS=()
 
 fail() {
     printf 'ABBRUCH: %s\n' "$*" >&2
@@ -46,9 +49,11 @@ SUPERVISORD_PROGRAM="${SUPERVISORD_PROGRAM:-}"
 LOCK_FILE="${LOCK_FILE:-$HOME/.tomb-update.lock}"
 
 cd "$APP_DIR"
+ACTIVE_APP_DIR=$(pwd -P)
 
 # Der Lock liegt außerhalb des Repositories und verändert den Git-Status nicht.
 command -v flock >/dev/null 2>&1 || fail 'flock wird benötigt.'
+command -v realpath >/dev/null 2>&1 || fail 'realpath wird benötigt.'
 exec 9>"$LOCK_FILE"
 flock -n 9 || fail 'Ein anderes TOMB-Update läuft bereits.'
 
@@ -73,65 +78,438 @@ if ! ACTIVE_VENV_DIR=$(cd "$ACTIVATED_VENV_DIR" && pwd -P); then
     fail "Aktivierte venv ist nicht auffindbar: $ACTIVATED_VENV_DIR"
 fi
 
-python_path_in_active_venv() {
-    local candidate="$1"
+# Auch die Python-Werkzeuge des Updates selbst dürfen nicht über geerbte
+# Suchpfade oder Gunicorn-Optionen umgeleitet werden. Diese Bereinigung betrifft
+# nur den Update-Prozess; die Startumgebung des laufenden Masters wird getrennt
+# über /proc geprüft und niemals stillschweigend als sicher angenommen.
+unset PYTHONHOME PYTHONPATH PYTHONUSERBASE GUNICORN_CMD_ARGS
+export PYTHONNOUSERSITE=1
+
+canonical_absolute_path() {
+    local candidate="$1" canonical
     [ -n "$candidate" ] || return 1
     case "$candidate" in
-        "$ACTIVATED_VENV_DIR"/*|"$ACTIVE_VENV_DIR"/*) return 0 ;;
+        /*) ;;
+        *) return 1 ;;
+    esac
+    case "$candidate" in
+        *$'\n'*|*$'\r'*) return 1 ;;
+    esac
+    canonical=$(realpath -m -- "$candidate" 2>/dev/null) || return 1
+    case "$canonical" in
+        /*) printf '%s\n' "$canonical" ;;
         *) return 1 ;;
     esac
 }
 
+path_is_within() {
+    local candidate="$1" root="$2"
+    [ -n "$candidate" ] && [ -n "$root" ] || return 1
+    case "$candidate" in
+        "$root"|"$root"/*) return 0 ;;
+        *) return 1 ;;
+    esac
+}
+
+process_working_directory() {
+    local check_pid="$1" cwd
+    case "$check_pid" in
+        ''|*[!0-9]*|0) return 1 ;;
+    esac
+    cwd=$(cd "/proc/$check_pid/cwd" 2>/dev/null && pwd -P) || return 1
+    [ -n "$cwd" ] || return 1
+    printf '%s\n' "$cwd"
+}
+
+python_path_in_active_venv() {
+    local candidate active activated
+    candidate=$(canonical_absolute_path "${1:-}") || return 1
+    active=$(canonical_absolute_path "$ACTIVE_VENV_DIR") || return 1
+    if path_is_within "$candidate" "$active"; then
+        return 0
+    fi
+    if [ -n "${ACTIVATED_VENV_DIR:-}" ]; then
+        activated=$(canonical_absolute_path "$ACTIVATED_VENV_DIR") || return 1
+        if path_is_within "$candidate" "$activated"; then
+            return 0
+        fi
+    fi
+    return 1
+}
+
+gunicorn_integer_value_match() {
+    local value="$1" minimum="$2" maximum="$3"
+    [[ "$value" =~ ^[0-9]{1,9}$ ]] || return 1
+    ((10#$value >= minimum && 10#$value <= maximum))
+}
+
+# Syntax und Wertebereiche einer kleinen, nicht codeausführenden Allowlist.
+# Die kanonische Prüfung von Datei- und Pythonpfaden folgt erst, nachdem HOME
+# und die vertrauten Verzeichnisse aus der konkreten Prozessumgebung bekannt
+# sind. Jede Option wird geprüft, auch wenn eine spätere Option sie überschreibt.
+gunicorn_options_match() {
+    local -a options=("$@")
+    local index=0 argument name value
+
+    while [ "$index" -lt "${#options[@]}" ]; do
+        argument="${options[$index]}"
+        case "$argument" in
+            *$'\n'*|*$'\r'*) return 1 ;;
+        esac
+        case "$argument" in
+            --bind|--workers|--threads|--worker-class|--worker-connections|\
+--backlog|--max-requests|--max-requests-jitter|--timeout|--graceful-timeout|\
+--keep-alive|--limit-request-line|--limit-request-fields|\
+--limit-request-field-size|--log-level|--pid|--pythonpath|\
+--access-logfile|--error-logfile)
+                name="$argument"
+                index=$((index + 1))
+                [ "$index" -lt "${#options[@]}" ] || return 1
+                value="${options[$index]}"
+                ;;
+            --bind=*|--workers=*|--threads=*|--worker-class=*|\
+--worker-connections=*|--backlog=*|--max-requests=*|\
+--max-requests-jitter=*|--timeout=*|--graceful-timeout=*|--keep-alive=*|\
+--limit-request-line=*|--limit-request-fields=*|\
+--limit-request-field-size=*|--log-level=*|--pid=*|--pythonpath=*|\
+--access-logfile=*|--error-logfile=*)
+                name="${argument%%=*}"
+                value="${argument#*=}"
+                ;;
+            *)
+                return 1
+                ;;
+        esac
+        [ -n "$value" ] || return 1
+        case "$value" in
+            *$'\n'*|*$'\r'*) return 1 ;;
+            -)
+                case "$name" in
+                    --access-logfile|--error-logfile) ;;
+                    *) return 1 ;;
+                esac
+                ;;
+            -*) return 1 ;;
+        esac
+        case "$name" in
+            --workers)
+                gunicorn_integer_value_match "$value" 1 128 || return 1
+                ;;
+            --threads)
+                gunicorn_integer_value_match "$value" 1 1024 || return 1
+                ;;
+            --worker-connections)
+                gunicorn_integer_value_match "$value" 1 100000 || return 1
+                ;;
+            --backlog)
+                gunicorn_integer_value_match "$value" 0 65535 || return 1
+                ;;
+            --max-requests|--max-requests-jitter)
+                gunicorn_integer_value_match "$value" 0 10000000 || return 1
+                ;;
+            --timeout|--graceful-timeout)
+                gunicorn_integer_value_match "$value" 0 86400 || return 1
+                ;;
+            --keep-alive)
+                gunicorn_integer_value_match "$value" 0 65535 || return 1
+                ;;
+            --limit-request-line|--limit-request-field-size)
+                gunicorn_integer_value_match "$value" 0 1048576 || return 1
+                ;;
+            --limit-request-fields)
+                gunicorn_integer_value_match "$value" 0 1000 || return 1
+                ;;
+            --worker-class)
+                [ "$value" = 'sync' ] || [ "$value" = 'gthread' ] || return 1
+                ;;
+            --log-level)
+                case "$value" in
+                    debug|info|warning|error|critical) ;;
+                    *) return 1 ;;
+                esac
+                ;;
+            --pythonpath)
+                case "$value" in
+                    ,*|*,|*,,*) return 1 ;;
+                esac
+                ;;
+        esac
+        index=$((index + 1))
+    done
+}
+
+# GUNICORN_CMD_ARGS wird von Gunicorn mit shlex.split gelesen. Akzeptiert wird
+# bewusst nur eine nicht quotierte Teilmenge aus whitespace-getrennten Token.
+# Anführungszeichen, Backslashes und Shell-Metazeichen sind unzulässig. Dadurch
+# stimmen die hier gelesenen Token für jeden akzeptierten Wert mit shlex überein;
+# es gibt kein eval und keine Shell-Expansion.
+parse_gunicorn_cmd_args() {
+    local input="$1" token
+    PARSED_GUNICORN_CMD_ARGS=()
+    [ -n "$input" ] || return 0
+    case "$input" in
+        *$'\n'*|*$'\r'*) return 1 ;;
+    esac
+    read -r -a PARSED_GUNICORN_CMD_ARGS <<< "$input"
+    [ "${#PARSED_GUNICORN_CMD_ARGS[@]}" -gt 0 ] || return 1
+    for token in "${PARSED_GUNICORN_CMD_ARGS[@]}"; do
+        case "$token" in
+            *\'*|*\"*|*\\*|*';'*|*'`'*|*'$'*|*'*'|*'?'*|*'['*|*']'*|\
+*'{'*|*'}'*|*'~'*|*'#'*|*'&'*|*'|'*|*'<'*|*'>'*|*'('*|*')'*)
+                return 1
+                ;;
+        esac
+    done
+    gunicorn_options_match "${PARSED_GUNICORN_CMD_ARGS[@]}"
+}
+
+# Python-Suchpfade müssen vorhandene, absolute und kanonisch auflösbare
+# Verzeichnisse innerhalb der vertrauten App- oder venv-Bäume sein. Externe
+# Pfade und user-site bleiben ausgeschlossen. Eine Gunicorn-Moduldatei oder ein
+# gleichnamiges Paket in einem App- oder venv-Suchpfad wird abgelehnt. Die
+# Ausnahme ist das eigentliche site-packages der vertrauten venv, in dem das
+# installierte Gunicorn-Paket erwartungsgemäß liegt.
+pythonpath_entry_allowed() {
+    local candidate="$1" process_home="$2"
+    local canonical active_app root root_real relative
+    canonical=$(canonical_absolute_path "$candidate") || return 1
+    [ -d "$canonical" ] || return 1
+    if python_user_site_path "$canonical" "$process_home"; then
+        return 1
+    fi
+    active_app=$(canonical_absolute_path "${ACTIVE_APP_DIR:-${APP_DIR:-}}") || return 1
+    if path_is_within "$canonical" "$active_app"; then
+        ! gunicorn_module_shadow_present "$canonical"
+        return
+    fi
+    for root in "$ACTIVE_VENV_DIR" "${ACTIVATED_VENV_DIR:-}"; do
+        [ -n "$root" ] || continue
+        root_real=$(canonical_absolute_path "$root") || return 1
+        path_is_within "$canonical" "$root_real" || continue
+        relative="${canonical#"$root_real"/}"
+        if [[ "$relative" =~ ^lib(64)?/python[0-9]+(\.[0-9]+)?/site-packages$ ]]; then
+            return 0
+        fi
+        ! gunicorn_module_shadow_present "$canonical"
+        return
+    done
+    return 1
+}
+
+validate_pythonpath_list() {
+    local value="$1" separator="$2" process_home="$3"
+    local entry
+    local -a entries=()
+    [ -n "$value" ] || return 0
+    case "$separator" in
+        :)
+            case "$value" in
+                :*|*:|*::*) return 1 ;;
+            esac
+            IFS=':' read -r -a entries <<< "$value"
+            ;;
+        ,)
+            case "$value" in
+                ,*|*,|*,,*) return 1 ;;
+            esac
+            IFS=',' read -r -a entries <<< "$value"
+            ;;
+        *) return 1 ;;
+    esac
+    [ "${#entries[@]}" -gt 0 ] || return 1
+    for entry in "${entries[@]}"; do
+        pythonpath_entry_allowed "$entry" "$process_home" || return 1
+    done
+}
+
+# Dateioptionen werden gegen das feste App-Arbeitsverzeichnis kanonisch
+# ausgewertet. Logdateien dürfen weiterhin unter .local/share oder .localized
+# liegen und müssen nicht bereits existieren; tatsächliche user-site-Paketpfade
+# werden gesondert erkannt. Pythonpfade durchlaufen die strengere obige
+# Allowlist. Sämtliche argv- und Env-Optionen werden unabhängig von ihrer
+# späteren Überschreibung validiert.
+validate_gunicorn_options() {
+    local process_home="$1"
+    shift
+    local -a options=("$@")
+    local index=0 argument name value canonical
+    gunicorn_options_match "${options[@]}" || return 1
+    while [ "$index" -lt "${#options[@]}" ]; do
+        argument="${options[$index]}"
+        case "$argument" in
+            *=*)
+                name="${argument%%=*}"
+                value="${argument#*=}"
+                index=$((index + 1))
+                ;;
+            *)
+                name="$argument"
+                index=$((index + 1))
+                value="${options[$index]:-}"
+                index=$((index + 1))
+                ;;
+        esac
+        case "$name" in
+            --pythonpath)
+                validate_pythonpath_list "$value" ',' "$process_home" || return 1
+                ;;
+            --pid|--access-logfile|--error-logfile)
+                if [ "$value" = '-' ] && [ "$name" != '--pid' ]; then
+                    :
+                else
+                    case "$value" in
+                        /*) canonical=$(canonical_absolute_path "$value") || return 1 ;;
+                        *)
+                            canonical=$(canonical_absolute_path \
+                                "${ACTIVE_APP_DIR:-${APP_DIR:-}}/$value") || return 1
+                            ;;
+                    esac
+                    ! python_user_site_path "$canonical" "$process_home" || return 1
+                fi
+                ;;
+        esac
+    done
+}
+
+# Bei '-m gunicorn' darf weder das Arbeitsverzeichnis noch ein Suchpfad eine
+# gleichnamige Moduldatei oder ein Paket bereitstellen. Diese Prüfung sichert
+# zusätzlich den festen CWD und das ausdrücklich erlaubte App-Verzeichnis.
+gunicorn_module_shadow_present() {
+    local directory="$1" candidate
+    [ -n "$directory" ] || return 0
+    for candidate in \
+        "$directory/gunicorn" \
+        "$directory/gunicorn.py" \
+        "$directory/gunicorn.pyc" \
+        "$directory/gunicorn.so" \
+        "$directory"/gunicorn.*.so; do
+        if [ -e "$candidate" ] || [ -L "$candidate" ]; then
+            return 0
+        fi
+    done
+    return 1
+}
+
 # Die Identität wird aus einzelnen argv-Einträgen abgeleitet, nicht aus einem
-# Substring über die gesamte Commandline. So werden weder gunicorn-helper noch
-# ein bloß erwähnter tomb.wsgi-Pfad als Gunicorn akzeptiert.
+# Substring über die gesamte Commandline. Ausschließlich der eindeutige
+# Modulstart mit dem Python-Interpreter der aktivierten venv ist zulässig.
+# NUL-getrenntes mapfile erhält auch leere und letzte Argumente vollständig.
 gunicorn_cmdline_matches() {
     local check_pid="$1"
-    local process_cmdline argv0_base
-    local app_index=-1
+    local argv0_base
     local -a argv=()
 
     [ -r "/proc/$check_pid/cmdline" ] || return 1
-    process_cmdline=$(tr '\0' '\n' < "/proc/$check_pid/cmdline" 2>/dev/null) || return 1
-    [ -n "$process_cmdline" ] || return 1
-    mapfile -t argv <<< "$process_cmdline"
+    if ! mapfile -d '' -t argv < "/proc/$check_pid/cmdline" 2>/dev/null; then
+        return 1
+    fi
+    [ "${#argv[@]}" -ge 4 ] || return 1
 
-    # Nur die tatsächlich vom Python-Interpreter ausgeführte Invocation ist
-    # zulässig. Ein Helper-Skript, ein Optionswert oder ein beliebig später
-    # Gunicorn-String in den Argumenten darf niemals als Startbefehl gelten.
     argv0_base="${argv[0]:-}"
     argv0_base="${argv0_base##*/}"
     [[ "$argv0_base" =~ ^python([0-9]+(\.[0-9]+)?)?$ ]] || return 1
+    [ "${argv[1]:-}" = '-m' ] || return 1
+    [ "${argv[2]:-}" = 'gunicorn' ] || return 1
+    [ "${argv[3]:-}" = 'tomb.wsgi:application' ] || return 1
+    gunicorn_options_match "${argv[@]:4}"
+}
 
-    # Die WSGI-App muss unmittelbar auf den venv-gunicorn beziehungsweise auf
-    # '-m gunicorn' folgen. Optionen stehen danach. Andere Argumentreihenfolgen
-    # und zusätzliche Python-Optionen vor dem Gunicorn-Aufruf werden bewusst
-    # fail-closed abgelehnt.
-    case "${argv[1]:-}" in
-        -m)
-            [ "${argv[2]:-}" = 'gunicorn' ] || return 1
-            app_index=3
-            ;;
-        "$ACTIVATED_VENV_DIR/bin/gunicorn"|"$ACTIVE_VENV_DIR/bin/gunicorn")
-            app_index=2
-            ;;
-        *)
-            return 1
-            ;;
+# /proc/.../children ist ein optionales Kernel-Interface und fehlt auf manchen
+# Linux-Systemen. ps wird bereits für die Prozessidentität benötigt und liefert
+# die Elternbeziehung ebenfalls. Nur eine eindeutige zweispaltige Ausgabe wird
+# akzeptiert; fehlerhafte oder mehrspaltige Zeilen brechen die Ermittlung ab.
+gunicorn_worker_pids() {
+    local master_pid="$1" process_table pid ppid remainder output=''
+    case "$master_pid" in
+        ''|*[!0-9]*|0) return 1 ;;
     esac
-    [ "$app_index" -lt "${#argv[@]}" ] || return 1
-    case "${argv[$app_index]}" in
-        tomb.wsgi|tomb.wsgi:application) return 0 ;;
-        *) return 1 ;;
-    esac
+    if ! process_table=$(ps -eo pid=,ppid= 2>/dev/null); then
+        return 1
+    fi
+    [ -n "${process_table//[[:space:]]/}" ] || return 1
+    while read -r pid ppid remainder; do
+        [ -n "${pid}${ppid}${remainder}" ] || continue
+        case "$pid" in
+            ''|*[!0-9]*|0) return 1 ;;
+        esac
+        case "$ppid" in
+            ''|*[!0-9]*) return 1 ;;
+        esac
+        [ -z "$remainder" ] || return 1
+        if [ "$ppid" -eq "$master_pid" ]; then
+            output+="${output:+ }$pid"
+        fi
+    done <<< "$process_table"
+    [ -z "$output" ] || printf '%s\n' "$output"
+}
+
+# Vor HUP werden alle alten Worker samt Generationstoken festgehalten. Nur
+# genau diese Prozesse dürfen während des begrenzten Graceful Shutdown
+# unvollständig sein. Eine numerisch wiederverwendete PID gilt als neuer Worker.
+capture_hup_worker_generations() {
+    local master_pid="$1" children child token
+    local -a child_pids=()
+    HUP_OLD_WORKER_PIDS=()
+    HUP_OLD_WORKER_GENERATIONS=()
+    children=$(gunicorn_worker_pids "$master_pid") || return 1
+    read -r -a child_pids <<< "$children"
+    [ "${#child_pids[@]}" -gt 0 ] || return 1
+    for child in "${child_pids[@]}"; do
+        case "$child" in
+            ''|*[!0-9]*|0) return 1 ;;
+        esac
+        token=$(process_generation_token "$child" 2>/dev/null) || return 1
+        HUP_OLD_WORKER_PIDS+=("$child")
+        HUP_OLD_WORKER_GENERATIONS+=("$token")
+    done
+}
+
+hup_old_worker_token() {
+    local candidate="$1" index
+    for index in "${!HUP_OLD_WORKER_PIDS[@]}"; do
+        if [ "${HUP_OLD_WORKER_PIDS[$index]}" = "$candidate" ]; then
+            printf '%s\n' "${HUP_OLD_WORKER_GENERATIONS[$index]}"
+            return 0
+        fi
+    done
+    return 1
+}
+
+hup_worker_snapshot_unchanged() {
+    local master_pid="$1" children child token found index
+    local current_count=0
+    local -a child_pids=()
+    children=$(gunicorn_worker_pids "$master_pid") || return 1
+    read -r -a child_pids <<< "$children"
+    [ "${#child_pids[@]}" -eq "${#HUP_OLD_WORKER_PIDS[@]}" ] || return 1
+    for child in "${child_pids[@]}"; do
+        current_count=$((current_count + 1))
+        token=$(process_generation_token "$child" 2>/dev/null) || return 1
+        found=1
+        for index in "${!HUP_OLD_WORKER_PIDS[@]}"; do
+            if [ "${HUP_OLD_WORKER_PIDS[$index]}" = "$child" ] && \
+                [ "${HUP_OLD_WORKER_GENERATIONS[$index]}" = "$token" ]; then
+                found=0
+                break
+            fi
+        done
+        [ "$found" -eq 0 ] || return 1
+    done
+    [ "$current_count" -eq "${#HUP_OLD_WORKER_PIDS[@]}" ]
 }
 
 check_gunicorn_pid() {
     local check_pid="$1"
-    local process_args children child
-    local worker_found=0
+    local mode="${2:-strict}"
+    local process_args children child old_token current_token
+    local valid_workers=0 valid_new_workers=0
+    local transition_workers=0 old_workers_remaining=0
     local -a child_pids=()
 
+    case "$mode" in
+        strict|hup-transition) ;;
+        *) fail "Unbekannter Prüfmodus für Worker: $mode." ;;
+    esac
     case "$check_pid" in
         ''|*[!0-9]*|0) fail "Ungültige Gunicorn-PID: $check_pid." ;;
     esac
@@ -146,31 +524,84 @@ check_gunicorn_pid() {
     fi
 
     # Master und Worker können ohne setproctitle dieselbe argv haben. Ein
-    # Master ist deshalb zusätzlich über einen passenden Worker-Kindprozess
-    # nachzuweisen. Fehlt dieser Nachweis, wird fail-closed abgebrochen.
-    [ -r "/proc/$check_pid/task/$check_pid/children" ] || \
-        fail "Masterrolle von Gunicorn-PID $check_pid ist nicht prüfbar."
-    if ! children=$(cat "/proc/$check_pid/task/$check_pid/children" 2>/dev/null); then
-        fail "Worker-Kindprozesse von Gunicorn-PID $check_pid sind nicht lesbar."
+    # Master wird deshalb zusätzlich über seine Worker-Kindprozesse nachgewiesen.
+    if ! children=$(gunicorn_worker_pids "$check_pid"); then
+        fail "Worker-Kindprozesse von Gunicorn-Master $check_pid sind nicht ermittelbar."
     fi
     [ -n "${children//[[:space:]]/}" ] || \
         fail "PID $check_pid ist kein nachweisbarer TOMB-Gunicorn-Master mit Worker-Kindprozess."
     read -r -a child_pids <<< "$children"
     for child in "${child_pids[@]}"; do
         case "$child" in
-            ''|*[!0-9]*|0) fail "Ungültige Worker-PID in den Prozessdaten von $check_pid." ;;
+            ''|*[!0-9]*|0)
+                if [ "$mode" = 'hup-transition' ]; then
+                    transition_workers=$((transition_workers + 1))
+                    continue
+                fi
+                fail "Ungültige Worker-PID in den Prozessdaten von $check_pid."
+                ;;
         esac
-        # Jeder Kindprozess muss dieselben Anwendungs-, Interpreter- und
-        # Umgebungsprüfungen wie der Master bestehen. Ein gültiger Worker darf
-        # einen abweichenden weiteren Worker nicht verdecken.
-        if ! gunicorn_cmdline_matches "$child"; then
-            fail "Worker-Kindprozess $child von Gunicorn-Master $check_pid hat keine eindeutige TOMB-Gunicorn-Identität."
+        if [ "$mode" = 'hup-transition' ]; then
+            old_token=''
+            current_token=''
+            if old_token=$(hup_old_worker_token "$child" 2>/dev/null); then
+                if ! current_token=$(process_generation_token "$child" 2>/dev/null); then
+                    transition_workers=$((transition_workers + 1))
+                    continue
+                fi
+                if [ "$current_token" = "$old_token" ]; then
+                    old_workers_remaining=$((old_workers_remaining + 1))
+                    if ! ( gunicorn_cmdline_matches "$child" && \
+                        check_gunicorn_python_environment "$child" ) 2>/dev/null; then
+                        transition_workers=$((transition_workers + 1))
+                    fi
+                    continue
+                fi
+            elif ! current_token=$(process_generation_token "$child" 2>/dev/null); then
+                transition_workers=$((transition_workers + 1))
+                continue
+            fi
+            # Unknown und numerisch wiederverwendete PIDs sind neue Worker.
+            # Die Generation muss lesbar und numerisch sein, damit ein alter
+            # Prozess nicht durch einen unprüfbaren Token als neu gilt.
+            if ( gunicorn_cmdline_matches "$child" && \
+                check_gunicorn_python_environment "$child" ) 2>/dev/null; then
+                valid_new_workers=$((valid_new_workers + 1))
+            else
+                transition_workers=$((transition_workers + 1))
+            fi
+        else
+            if ! gunicorn_cmdline_matches "$child"; then
+                fail "Worker-Kindprozess $child von Gunicorn-Master $check_pid hat keine eindeutige TOMB-Gunicorn-Identität."
+            fi
+            check_gunicorn_python_environment "$child"
+            valid_workers=$((valid_workers + 1))
         fi
-        check_gunicorn_python_environment "$child"
-        worker_found=1
     done
-    [ "$worker_found" -eq 1 ] || \
+    if [ "$mode" = 'hup-transition' ]; then
+        [ "$valid_new_workers" -ge 1 ] || return 2
+        [ "$old_workers_remaining" -eq 0 ] || return 2
+        [ "$transition_workers" -eq 0 ] || return 2
+        return 0
+    fi
+    [ "$valid_workers" -ge 1 ] || \
         fail "PID $check_pid ist kein nachweisbarer TOMB-Gunicorn-Master mit passendem Worker-Kindprozess."
+}
+
+check_runtime_process_identity() {
+    local check_pid="$1" mode="$2" status
+    if [ "$mode" = 'hup' ]; then
+        check_gunicorn_pid "$check_pid" hup-transition || {
+            status=$?
+            return "$status"
+        }
+    else
+        check_gunicorn_pid "$check_pid" strict || {
+            status=$?
+            return "$status"
+        }
+    fi
+    check_gunicorn_python_environment "$check_pid"
 }
 
 # Boot-ID plus Startzeit in Ticks bildet ein Generationstoken. Es erkennt eine
@@ -210,9 +641,9 @@ check_runtime_generation() {
 }
 
 python_user_site_path() {
-    local candidate="$1"
-    local user_home="$2"
-    [ -n "$candidate" ] && [ -n "$user_home" ] || return 1
+    local candidate user_home
+    candidate=$(canonical_absolute_path "${1:-}") || return 1
+    user_home=$(canonical_absolute_path "${2:-}") || return 1
     case "$candidate" in
         "$user_home"/.local/lib/python[0-9]*/site-packages|\
         "$user_home"/.local/lib/python[0-9]*/site-packages/*|\
@@ -229,15 +660,19 @@ python_user_site_path() {
 # passen. /proc liefert argv und Umgebung, ohne die Umgebung auszugeben.
 check_gunicorn_python_environment() {
     local check_pid="$1"
-    local process_args process_cmdline process_env
-    local process_virtual_env process_path process_pythonpath process_pythonuserbase process_home
-    local process_pythonnousersite
-    local argv0 argv0_base resolved resolved_dir expected_python expected_bin_dir
-    local process_venv_real maps_status maps_matches maps_line mapped_path
+    local process_args env_line
+    local process_virtual_env='' process_path='' process_pythonpath='' process_pythonuserbase='' process_home=''
+    local process_pythonnousersite='' process_gunicorn_cmd_args='' process_pythonhome=''
+    local virtual_env_seen=0 path_seen=0 pythonpath_seen=0 pythonuserbase_seen=0
+    local home_seen=0 pythonnousersite_seen=0 gunicorn_cmd_args_seen=0 pythonhome_seen=0
+    local argv0='' argv0_base='' resolved='' resolved_dir='' expected_python='' expected_bin_dir=''
+    local process_venv_real='' active_venv_real='' activated_venv_real=''
+    local process_cwd_real='' active_app_dir='' process_home_real='' canonical_entry=''
+    local maps_status maps_matches='' maps_line mapped_path=''
     local map_address map_perms map_offset map_dev map_inode
-    local process_arg pythonpath_entry
     local -a argv=()
-    local -a pythonpath_entries=()
+    local -a env_entries=()
+    local -a env_gunicorn_args=()
 
     if ! process_args=$(ps -p "$check_pid" -o args= 2>/dev/null); then
         fail "Python-Umgebung von Gunicorn-Master $check_pid ist nicht prüfbar."
@@ -247,62 +682,147 @@ check_gunicorn_python_environment() {
     [ -r "/proc/$check_pid/cmdline" ] && [ -r "/proc/$check_pid/environ" ] || \
         fail "Python-Umgebung von Gunicorn-Master $check_pid ist nicht eindeutig über /proc prüfbar. Update abgebrochen."
 
-    process_cmdline=$(tr '\0' '\n' < "/proc/$check_pid/cmdline") || \
+    if ! mapfile -d '' -t argv < "/proc/$check_pid/cmdline" 2>/dev/null; then
         fail "Startbefehl von Gunicorn-Master $check_pid ist nicht lesbar."
-    process_env=$(tr '\0' '\n' < "/proc/$check_pid/environ") || \
+    fi
+    if ! mapfile -d '' -t env_entries < "/proc/$check_pid/environ" 2>/dev/null; then
         fail "Prozessumgebung von Gunicorn-Master $check_pid ist nicht lesbar."
-    [ -n "$process_cmdline" ] || fail "Startbefehl von Gunicorn-Master $check_pid ist leer."
-    [ -n "$process_env" ] || \
+    fi
+    [ "${#argv[@]}" -gt 0 ] || fail "Startbefehl von Gunicorn-Master $check_pid ist leer."
+    [ "${#env_entries[@]}" -gt 0 ] || \
         fail "Prozessumgebung von Gunicorn-Master $check_pid ist leer oder nicht auswertbar."
-    mapfile -t argv <<< "$process_cmdline"
+    if ! gunicorn_cmdline_matches "$check_pid"; then
+        fail "Startbefehl von Gunicorn-Master $check_pid ist nicht eindeutig als TOMB-Modulstart nachweisbar."
+    fi
     argv0="${argv[0]:-}"
     [ -n "$argv0" ] || fail "Startbefehl von Gunicorn-Master $check_pid ist leer."
 
-    process_virtual_env=$(printf '%s\n' "$process_env" | sed -n 's/^VIRTUAL_ENV=//p' | head -n 1)
-    process_path=$(printf '%s\n' "$process_env" | sed -n 's/^PATH=//p' | head -n 1)
-    process_pythonpath=$(printf '%s\n' "$process_env" | sed -n 's/^PYTHONPATH=//p' | head -n 1)
-    process_pythonuserbase=$(printf '%s\n' "$process_env" | sed -n 's/^PYTHONUSERBASE=//p' | head -n 1)
-    process_pythonnousersite=$(printf '%s\n' "$process_env" | sed -n 's/^PYTHONNOUSERSITE=//p' | head -n 1)
-    process_home=$(printf '%s\n' "$process_env" | sed -n 's/^HOME=//p' | head -n 1)
+    # Sicherheitsrelevante Umgebungswerte werden eindeutig gelesen. Doppelte
+    # Schlüssel werden abgelehnt, statt abhängig von der Lesereihenfolge einen
+    # scheinbar sicheren ersten oder letzten Wert zu akzeptieren.
+    for env_line in "${env_entries[@]}"; do
+        case "$env_line" in
+            VIRTUAL_ENV=*)
+                [ "$virtual_env_seen" -eq 0 ] || fail "Doppelte VIRTUAL_ENV-Angabe bei Gunicorn-Master $check_pid."
+                process_virtual_env="${env_line#*=}"; virtual_env_seen=1
+                ;;
+            PATH=*)
+                [ "$path_seen" -eq 0 ] || fail "Doppelte PATH-Angabe bei Gunicorn-Master $check_pid."
+                process_path="${env_line#*=}"; path_seen=1
+                ;;
+            HOME=*)
+                [ "$home_seen" -eq 0 ] || fail "Doppelte HOME-Angabe bei Gunicorn-Master $check_pid."
+                process_home="${env_line#*=}"; home_seen=1
+                ;;
+            PYTHONPATH=*)
+                [ "$pythonpath_seen" -eq 0 ] || fail "Doppelte PYTHONPATH-Angabe bei Gunicorn-Master $check_pid."
+                process_pythonpath="${env_line#*=}"; pythonpath_seen=1
+                ;;
+            PYTHONUSERBASE=*)
+                [ "$pythonuserbase_seen" -eq 0 ] || fail "Doppelte PYTHONUSERBASE-Angabe bei Gunicorn-Master $check_pid."
+                process_pythonuserbase="${env_line#*=}"; pythonuserbase_seen=1
+                ;;
+            PYTHONNOUSERSITE=*)
+                [ "$pythonnousersite_seen" -eq 0 ] || fail "Doppelte PYTHONNOUSERSITE-Angabe bei Gunicorn-Master $check_pid."
+                process_pythonnousersite="${env_line#*=}"; pythonnousersite_seen=1
+                ;;
+            GUNICORN_CMD_ARGS=*)
+                [ "$gunicorn_cmd_args_seen" -eq 0 ] || fail "Doppelte GUNICORN_CMD_ARGS-Angabe bei Gunicorn-Master $check_pid."
+                process_gunicorn_cmd_args="${env_line#*=}"; gunicorn_cmd_args_seen=1
+                ;;
+            PYTHONHOME=*)
+                [ "$pythonhome_seen" -eq 0 ] || fail "Doppelte PYTHONHOME-Angabe bei Gunicorn-Master $check_pid."
+                process_pythonhome="${env_line#*=}"; pythonhome_seen=1
+                ;;
+        esac
+    done
 
-    # VIRTUAL_ENV und PYTHONPATH dürfen bei einem absoluten venv-Interpreter
-    # fehlen. Eine leere Umgebung, fehlendes PATH/HOME oder fehlendes
-    # PYTHONNOUSERSITE=1 ist dagegen nicht eindeutig auswertbar beziehungsweise
-    # kein nachweisbar isolierter Python-Start und wird fail-closed abgelehnt.
     [ -n "$process_path" ] || \
         fail "PATH von Gunicorn-Master $check_pid ist nicht auswertbar. Update abgebrochen."
     [ -n "$process_home" ] || \
         fail "HOME von Gunicorn-Master $check_pid ist nicht auswertbar. Update abgebrochen."
     [ "$process_pythonnousersite" = '1' ] || \
         fail "PYTHONNOUSERSITE=1 von Gunicorn-Master $check_pid fehlt oder ist nicht eindeutig. Update abgebrochen."
+    if ! process_home_real=$(canonical_absolute_path "$process_home"); then
+        fail "HOME von Gunicorn-Master $check_pid ist nicht absolut und eindeutig auflösbar."
+    fi
+    [ "$pythonhome_seen" -eq 0 ] || \
+        fail "PYTHONHOME ist bei Gunicorn-Master $check_pid bereits als Schlüssel vorhanden und nicht zulässig."
+
+    # Der Standardsuchpfad für gunicorn.conf.py und die Modulauflösung von
+    # '-m gunicorn' müssen eindeutig sein. Ein wechselnder Arbeitsordner,
+    # Daemon-Modus, Konfigurationsdateien und Modul-Shadowing sind deshalb
+    # in der Start-Allowlist beziehungsweise im festen APP_DIR ausgeschlossen.
+    if ! process_cwd_real=$(process_working_directory "$check_pid"); then
+        fail "Arbeitsverzeichnis von Gunicorn-Master $check_pid ist nicht prüfbar."
+    fi
+    if ! active_app_dir=$(canonical_absolute_path "${ACTIVE_APP_DIR:-${APP_DIR:-$ACTIVE_VENV_DIR}}"); then
+        fail "APP_DIR ist nicht eindeutig auflösbar."
+    fi
+    [ "$process_cwd_real" = "$active_app_dir" ] || \
+        fail "Arbeitsverzeichnis von Gunicorn-Master $check_pid entspricht nicht APP_DIR $active_app_dir."
+    if [ -e "$active_app_dir/gunicorn.conf.py" ] || [ -L "$active_app_dir/gunicorn.conf.py" ]; then
+        fail "Gunicorn-Konfigurationsdatei $active_app_dir/gunicorn.conf.py ist nicht zulässig."
+    fi
+    if gunicorn_module_shadow_present "$active_app_dir"; then
+        fail "APP_DIR $active_app_dir enthält eine mehrdeutige Gunicorn-Moduldatei oder ein gleichnamiges Paket."
+    fi
+
+    # Alle Optionsquellen werden semantisch geprüft, auch wenn argv einen
+    # Env-Wert später überschreibt. Pythonpfade müssen vorhandene, kanonische
+    # Verzeichnisse aus der kleinen Vertrauens-Allowlist sein.
+    if ! validate_gunicorn_options "$process_home_real" "${argv[@]:4}"; then
+        fail "Gunicorn-Master $check_pid verwendet unzulässige, nicht kanonische oder mehrdeutige Optionswerte."
+    fi
+    if [ -n "$process_pythonpath" ] && \
+        ! validate_pythonpath_list "$process_pythonpath" ':' "$process_home_real"; then
+        fail "PYTHONPATH von Gunicorn-Master $check_pid enthält einen unzulässigen, relativen, nicht vorhandenen oder nicht kanonischen Suchpfad."
+    fi
+    if [ -n "$process_gunicorn_cmd_args" ]; then
+        if ! parse_gunicorn_cmd_args "$process_gunicorn_cmd_args"; then
+            fail "GUNICORN_CMD_ARGS von Gunicorn-Master $check_pid ist nicht eindeutig oder enthält unzulässige Optionen, Quotierung oder Metazeichen."
+        fi
+        env_gunicorn_args=("${PARSED_GUNICORN_CMD_ARGS[@]}")
+        if ! validate_gunicorn_options "$process_home_real" "${env_gunicorn_args[@]}"; then
+            fail "GUNICORN_CMD_ARGS von Gunicorn-Master $check_pid enthält unzulässige oder nicht kanonische Optionswerte."
+        fi
+    fi
 
     if [ -n "$process_virtual_env" ]; then
-        process_venv_real=$(cd "$process_virtual_env" 2>/dev/null && pwd -P || true)
-        if [ "$process_virtual_env" != "$ACTIVATED_VENV_DIR" ] && \
-            [ "$process_virtual_env" != "$ACTIVE_VENV_DIR" ] && \
-            [ "$process_venv_real" != "$ACTIVE_VENV_DIR" ]; then
+        if ! process_venv_real=$(canonical_absolute_path "$process_virtual_env") || \
+            ! active_venv_real=$(canonical_absolute_path "$ACTIVE_VENV_DIR"); then
+            fail "VIRTUAL_ENV von Gunicorn-Master $check_pid ist nicht auflösbar."
+        fi
+        activated_venv_real=''
+        if [ -n "${ACTIVATED_VENV_DIR:-}" ]; then
+            activated_venv_real=$(canonical_absolute_path "$ACTIVATED_VENV_DIR") || \
+                fail "Aktivierte VENV_DIR ist nicht auflösbar."
+        fi
+        if [ "$process_venv_real" != "$active_venv_real" ] && \
+            [ "$process_venv_real" != "$activated_venv_real" ]; then
             fail "Laufende Python-Umgebung von Gunicorn-Master $check_pid passt nicht zur konfigurierten VENV_DIR $ACTIVE_VENV_DIR. Update abgebrochen."
         fi
     fi
 
     # argv0 muss tatsächlich der erwartete Python-Interpreter der aktivierten
-    # venv sein. Ein Gunicorn-Starter-Skript, ein ähnlich benanntes Programm
-    # oder lediglich ein Pfadpräfix innerhalb der venv reicht nicht. Der
-    # Elternpfad wird physikalisch aufgelöst, ohne den Interpreter-Symlink
-    # selbst aufzulösen. Der inode-Vergleich bindet argv0 an venv/bin/python.
+    # venv sein. Der Elternpfad wird physikalisch aufgelöst, ohne den
+    # Interpreter-Symlink selbst aufzulösen. Der inode-Vergleich bindet argv0
+    # an venv/bin/python.
     argv0_base="${argv0##*/}"
     if [[ ! "$argv0_base" =~ ^python([0-9]+(\.[0-9]+)?)?$ ]]; then
         fail "Python-Interpreter von Gunicorn-Master $check_pid ist nicht eindeutig als venv/bin/python nachweisbar. Update abgebrochen."
     fi
     if [[ "$argv0" = /* ]]; then
         resolved="$argv0"
-    elif ! resolved=$(PATH="$process_path" type -P "$argv0" 2>/dev/null); then
-        fail "Python-Interpreter von Gunicorn-Master $check_pid ist über PATH nicht eindeutig auflösbar. Update abgebrochen."
+    else
+        if ! resolved=$(cd "/proc/$check_pid/cwd" 2>/dev/null && PATH="$process_path" type -P "$argv0" 2>/dev/null); then
+            fail "Python-Interpreter von Gunicorn-Master $check_pid ist über PATH nicht eindeutig auflösbar. Update abgebrochen."
+        fi
+        case "$resolved" in
+            /*) ;;
+            *) resolved="$process_cwd_real/$resolved" ;;
+        esac
     fi
-    case "$resolved" in
-        /*) ;;
-        *) fail "Python-Interpreter von Gunicorn-Master $check_pid ist nicht absolut auflösbar. Update abgebrochen." ;;
-    esac
     resolved_dir="${resolved%/*}"
     if ! resolved_dir=$(cd "$resolved_dir" 2>/dev/null && pwd -P) || \
         ! expected_bin_dir=$(cd "$ACTIVE_VENV_DIR/bin" 2>/dev/null && pwd -P); then
@@ -316,43 +836,27 @@ check_gunicorn_python_environment() {
         fail "Laufende Python-Umgebung von Gunicorn-Master $check_pid passt nicht zur konfigurierten VENV_DIR $ACTIVE_VENV_DIR: Python-Interpreter nicht eindeutig als venv/bin/python nachweisbar. Update abgebrochen."
     fi
 
-    # User-lokale Paketpfade dürfen nicht stillschweigend neben der venv
-    # verwendet werden. Die Maps-Prüfung ergänzt argv und PYTHONPATH um
-    # bereits geladene native Module.
+    if ! gunicorn_options_match "${argv[@]:4}"; then
+        fail "Gunicorn-Master $check_pid verwendet unzulässige oder mehrdeutige Optionen nach der App."
+    fi
+
     if [ -n "$process_pythonuserbase" ] && ! python_path_in_active_venv "$process_pythonuserbase"; then
         fail "Laufender Gunicorn-Master $check_pid verwendet eine abweichende Python-Basis statt der konfigurierten VENV_DIR $ACTIVE_VENV_DIR. Update abgebrochen."
     fi
-    # Nur Python-Paketpfade in argv sind verdächtig. Ein Access-Log oder ein
-    # anderer Parameter unter .local/share ist dagegen kein Paketnachweis.
-    for process_arg in "${argv[@]}"; do
-        if python_user_site_path "$process_arg" "$process_home" || \
-            python_user_site_path "$process_arg" "$HOME"; then
-            fail "Laufender Gunicorn-Master $check_pid verwendet user-lokale Python-Pakete statt der konfigurierten VENV_DIR $ACTIVE_VENV_DIR. Update abgebrochen."
-        fi
-    done
-    # PYTHONPATH ist dagegen ausdrücklich eine Python-Suchpfadliste. Jeder
-    # Eintrag unter .local wird dort abgelehnt, aber nicht ein ähnlich
-    # beginnender Pfadname wie .localized.
-    IFS=':' read -r -a pythonpath_entries <<< "$process_pythonpath"
-    for pythonpath_entry in "${pythonpath_entries[@]}"; do
-        case "$pythonpath_entry" in
-            "$process_home"/.local|"$process_home"/.local/*|"$HOME"/.local|"$HOME"/.local/*)
-                fail "Laufender Gunicorn-Master $check_pid verwendet user-lokale Python-Pakete statt der konfigurierten VENV_DIR $ACTIVE_VENV_DIR. Update abgebrochen."
-                ;;
-        esac
-    done
+
+    # Die Maps-Prüfung ergänzt argv und Umgebung um bereits geladene native
+    # Module. Alle Zeilen mit Namensteil .local werden vor dem Vergleich
+    # kanonisiert; .local/share und .localized werden dabei nicht pauschal
+    # als Paketpfade gewertet.
     [ -r "/proc/$check_pid/maps" ] || \
         fail "Geladene Module von Gunicorn-Master $check_pid sind über /proc/$check_pid/maps nicht prüfbar. Update abgebrochen."
     maps_matches=''
     maps_status=0
-    maps_matches=$(grep -F -e "$process_home/.local/" -e "$HOME/.local/" "/proc/$check_pid/maps" 2>/dev/null) || maps_status=$?
+    maps_matches=$(grep -F -e '.local' "/proc/$check_pid/maps" 2>/dev/null) || maps_status=$?
     case "$maps_status" in
         0)
             [ -n "$maps_matches" ] || \
                 fail "Prozess-Maps von Gunicorn-Master $check_pid enthalten widersprüchliche Daten. Update abgebrochen."
-            # Erst die gematchte Maps-Zeile wird in ihre Pfadkomponente
-            # zerlegt. Nur tatsächliche Python-user-site-Pfade lösen einen
-            # Paketbefund aus, nicht beliebige Dateien unter .local/share.
             while IFS= read -r maps_line; do
                 [ -n "$maps_line" ] || continue
                 mapped_path=''
@@ -361,8 +865,10 @@ check_gunicorn_python_environment() {
                 fi
                 [ -n "$mapped_path" ] || \
                     fail "Prozess-Maps von Gunicorn-Master $check_pid enthalten einen nicht auswertbaren Pfad. Update abgebrochen."
-                if python_user_site_path "$mapped_path" "$process_home" || \
-                    python_user_site_path "$mapped_path" "$HOME"; then
+                case "$mapped_path" in
+                    *' (deleted)') mapped_path="${mapped_path:0:${#mapped_path}-10}" ;;
+                esac
+                if python_user_site_path "$mapped_path" "$process_home_real"; then
                     fail "Laufender Gunicorn-Master $check_pid verwendet user-lokale Python-Pakete statt der konfigurierten VENV_DIR $ACTIVE_VENV_DIR. Update abgebrochen."
                 fi
             done <<< "$maps_matches"
@@ -429,7 +935,7 @@ wait_for_runtime() {
         fi
 
         if [ -n "$candidate" ] && [ -n "$candidate_generation" ] && \
-            ( check_gunicorn_pid "$candidate" && check_gunicorn_python_environment "$candidate" ) 2>/dev/null; then
+            ( check_runtime_process_identity "$candidate" "$mode" ) 2>/dev/null; then
             # Die Generation wird nach Identitäts- und Umgebungsprüfung erneut
             # gelesen. Nur ein unveränderter Wert bindet alle Nachweise an
             # denselben Retry-Versuch. Bei einem Wechsel folgt ein neuer Versuch.
@@ -847,6 +1353,10 @@ else
     check_gunicorn_pid "$pid"
     check_gunicorn_python_environment "$pid"
     check_runtime_generation "$pid" "$INITIAL_RUNTIME_GENERATION"
+    capture_hup_worker_generations "$pid" || \
+        fail 'Ausgangszustand der Gunicorn-Worker vor HUP konnte nicht erfasst werden.'
+    hup_worker_snapshot_unchanged "$pid" || \
+        fail 'Workerbestand hat sich vor HUP verändert. Update abgebrochen.'
     RUNTIME_GENERATION="$INITIAL_RUNTIME_GENERATION"
     kill -HUP "$pid" || fail 'Gunicorn-Reload fehlgeschlagen.'
     wait_for_runtime hup "$RUNTIME_GENERATION"
@@ -854,10 +1364,14 @@ fi
 
 http_code='000'
 for attempt in 1 2 3 4 5; do
-    check_gunicorn_pid "$pid"
-    check_gunicorn_python_environment "$pid"
-    check_runtime_generation "$pid" "$RUNTIME_GENERATION"
-    http_code=$(curl --noproxy '*' --max-time 5 -sS -o /dev/null -w '%{http_code}' "http://127.0.0.1:${PORT}/readiness/" || true)
+    http_code='000'
+    # Die HUP-Transition einschließlich Drain-Warten ist bereits abgeschlossen.
+    # Readiness und Abschluss kennen deshalb keine Ausnahme mehr für Worker.
+    if ( check_gunicorn_pid "$pid" strict && \
+        check_gunicorn_python_environment "$pid" && \
+        check_runtime_generation "$pid" "$RUNTIME_GENERATION" ) 2>/dev/null; then
+        http_code=$(curl --noproxy '*' --max-time 5 -sS -o /dev/null -w '%{http_code}' "http://127.0.0.1:${PORT}/readiness/" || true)
+    fi
     [ "$http_code" = '200' ] && break
     sleep 2
 done

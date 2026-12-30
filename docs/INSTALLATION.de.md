@@ -80,10 +80,23 @@ python manage.py runserver
 ## Produktion (Gunicorn)
 
 ```bash
+cd /pfad/zu/tomb
 source venv/bin/activate
+unset PYTHONPATH PYTHONUSERBASE GUNICORN_CMD_ARGS PYTHONHOME
 export PYTHONNOUSERSITE=1
-python -m gunicorn tomb.wsgi:application --bind 0.0.0.0:8001 --daemon
+mkdir -p "$HOME/.local/share/tomb"
+nohup "$PWD/venv/bin/python" -m gunicorn tomb.wsgi:application \
+  --bind 0.0.0.0:8001 --workers 2 --pid "$PWD/gunicorn.pid" \
+  >> "$HOME/.local/share/tomb/gunicorn.log" 2>&1 &
 ```
+
+Das Update akzeptiert ausschließlich diese Modulform mit Optionen nach der App.
+Direkte Shebang- und Skriptstarts sowie `--daemon` werden abgelehnt. Für
+`PYTHONPATH`, `--pythonpath` und `GUNICORN_CMD_ARGS` gelten die strengen
+Allowlist- und Kanonisierungsregeln aus
+[INSTALLATION_UBERSPACE.de.md](INSTALLATION_UBERSPACE.de.md). Externe, relative,
+leere und tatsächliche user-site-Pfadeinträge sowie quotierte oder
+metazeichenhaltige Env-Optionen werden abgelehnt.
 
 ## Modelle
 

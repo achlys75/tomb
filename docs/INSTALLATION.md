@@ -80,10 +80,22 @@ Open http://localhost:8000 in your browser.
 ## Production (Gunicorn)
 
 ```bash
+cd /path/to/tomb
 source venv/bin/activate
+unset PYTHONPATH PYTHONUSERBASE GUNICORN_CMD_ARGS PYTHONHOME
 export PYTHONNOUSERSITE=1
-python -m gunicorn tomb.wsgi:application --bind 0.0.0.0:8001 --daemon
+mkdir -p "$HOME/.local/share/tomb"
+nohup "$PWD/venv/bin/python" -m gunicorn tomb.wsgi:application \
+  --bind 0.0.0.0:8001 --workers 2 --pid "$PWD/gunicorn.pid" \
+  >> "$HOME/.local/share/tomb/gunicorn.log" 2>&1 &
 ```
+
+The update accepts only this module form with options after the app. Direct
+shebang and script starts as well as `--daemon` are rejected. `PYTHONPATH`,
+`--pythonpath`, and `GUNICORN_CMD_ARGS` are subject to the strict allowlist and
+canonicalization rules in [INSTALLATION_UBERSPACE.md](INSTALLATION_UBERSPACE.md).
+External, relative, empty, and actual user-site path entries, as well as quoted
+environment options or options containing metacharacters, are rejected.
 
 For Uberspace see [INSTALLATION_UBERSPACE.md](INSTALLATION_UBERSPACE.md).
 

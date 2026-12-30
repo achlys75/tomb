@@ -14,9 +14,24 @@ class UpdateRuntimeRegressionTests(SimpleTestCase):
 
     FUNCTION_NAMES = (
         'fail',
+        'canonical_absolute_path',
+        'path_is_within',
+        'process_working_directory',
         'python_path_in_active_venv',
+        'gunicorn_integer_value_match',
+        'gunicorn_options_match',
+        'parse_gunicorn_cmd_args',
+        'pythonpath_entry_allowed',
+        'validate_pythonpath_list',
+        'validate_gunicorn_options',
+        'gunicorn_module_shadow_present',
         'gunicorn_cmdline_matches',
+        'gunicorn_worker_pids',
+        'capture_hup_worker_generations',
+        'hup_old_worker_token',
+        'hup_worker_snapshot_unchanged',
         'check_gunicorn_pid',
+        'check_runtime_process_identity',
         'process_generation_token',
         'check_runtime_generation',
         'python_user_site_path',
@@ -69,6 +84,10 @@ class UpdateRuntimeRegressionTests(SimpleTestCase):
         prelude = r'''#!/bin/bash
 set -euo pipefail
 
+PARSED_GUNICORN_CMD_ARGS=()
+HUP_OLD_WORKER_PIDS=()
+HUP_OLD_WORKER_GENERATIONS=()
+
 read_value() {
     command cat "$1" 2>/dev/null || printf '0'
 }
@@ -80,7 +99,30 @@ increment() {
 }
 
 ps() {
-    local pid="${2:-}" status hook_pid
+    local pid="${2:-}" status hook_pid count parent_path relative parent children child
+    count=$(read_value "$FAKE_PROC/root/ps_count")
+    printf '%s' "$((count + 1))" > "$FAKE_PROC/root/ps_count"
+    if [ "${1:-}" = '-eo' ] && [ "${2:-}" = 'pid=,ppid=' ]; then
+        if [ -f "$FAKE_PROC/root/ps_table_override" ]; then
+            command cat "$FAKE_PROC/root/ps_table_override"
+            return "$(read_value "$FAKE_PROC/root/ps_table_status")"
+        fi
+        for parent_path in "$FAKE_PROC"/*/args; do
+            [ -f "$parent_path" ] || continue
+            relative=${parent_path#"$FAKE_PROC"/}
+            printf '%s 1\n' "${relative%%/*}"
+        done
+        for parent_path in "$FAKE_PROC"/*/task/*/children; do
+            [ -r "$parent_path" ] || continue
+            relative=${parent_path#"$FAKE_PROC"/}
+            parent=${relative%%/*}
+            children=$(command cat "$parent_path") || return 1
+            for child in $children; do
+                printf '%s %s\n' "$child" "$parent"
+            done
+        done
+        return 0
+    fi
     status=$(read_value "$FAKE_PROC/$pid/ps_status")
     if [ -f "$FAKE_PROC/root/change_generation_on_ps" ] && \
         [ ! -f "$FAKE_PROC/root/hook_done" ]; then
@@ -90,6 +132,9 @@ ps() {
             : > "$FAKE_PROC/root/hook_done"
         fi
     fi
+    if declare -F on_ps >/dev/null; then
+        on_ps "$pid" "$((count + 1))"
+    fi
     [ "$status" -eq 0 ] || return "$status"
     command cat "$FAKE_PROC/$pid/args"
 }
@@ -98,6 +143,13 @@ kill() {
     local signal="${1:-}" pid="${!#}" status
     if [ "$signal" = '-HUP' ]; then
         printf 'restart\n' >> "$CALLS_FILE"
+        if [ -f "$FAKE_PROC/root/default_hup_worker" ]; then
+            command cat "$FAKE_PROC/root/default_hup_worker" > \
+                "$FAKE_PROC/$pid/task/$pid/children"
+        fi
+        if declare -F on_kill >/dev/null; then
+            on_kill "$pid"
+        fi
     fi
     status=$(read_value "$FAKE_PROC/$pid/kill_status")
     return "$status"
@@ -178,6 +230,9 @@ supervisorctl() {
 
 sleep() {
     increment "$FAKE_PROC/root/sleep_count"
+    if declare -F on_sleep >/dev/null; then
+        on_sleep "$1"
+    fi
 }
 
 curl() {
@@ -187,6 +242,47 @@ curl() {
 }
 '''
         dispatch = r'''
+if [ "${CASE_NAME}" = 'worker_transient_readiness' ] || \
+    [ "${CASE_NAME}" = 'worker_old_valid_drain' ]; then
+    on_kill() {
+        printf '%s %s\n' "$WORKER_PID" "$NEW_PID" > \
+            "$FAKE_PROC/$MASTER_PID/task/$MASTER_PID/children"
+        if [ "${CASE_NAME}" = 'worker_transient_readiness' ]; then
+            : > "$FAKE_PROC/$WORKER_PID/cmdline"
+        fi
+    }
+    on_sleep() {
+        printf '%s\n' "$NEW_PID" > \
+            "$FAKE_PROC/$MASTER_PID/task/$MASTER_PID/children"
+    }
+fi
+if [ "${CASE_NAME}" = 'worker_persistent' ]; then
+    on_kill() {
+        printf '%s %s\n' "$WORKER_PID" "$NEW_PID" > \
+            "$FAKE_PROC/$MASTER_PID/task/$MASTER_PID/children"
+        : > "$FAKE_PROC/$WORKER_PID/cmdline"
+    }
+fi
+if [ "${CASE_NAME}" = 'worker_unknown_invalid' ]; then
+    on_kill() {
+        printf '%s %s\n' "$NEW_PID" 103 > \
+            "$FAKE_PROC/$MASTER_PID/task/$MASTER_PID/children"
+        : > "$FAKE_PROC/103/cmdline"
+    }
+fi
+if [ "${CASE_NAME}" = 'worker_no_new' ]; then
+    on_kill() {
+        printf '%s\n' "$WORKER_PID" > \
+            "$FAKE_PROC/$MASTER_PID/task/$MASTER_PID/children"
+    }
+fi
+if [ "${CASE_NAME}" = 'worker_generation_unreadable' ]; then
+    on_kill() {
+        printf '%s %s\n' "$WORKER_PID" "$NEW_PID" > \
+            "$FAKE_PROC/$MASTER_PID/task/$MASTER_PID/children"
+        : > "$FAKE_PROC/$WORKER_PID/stat"
+    }
+fi
 if [ "${CASE_NAME}" = 'wait' ]; then
     process_generation_token() {
         local count line
@@ -205,7 +301,13 @@ if [ "${CASE_NAME}" = 'wait' ]; then
     printf 'RUNTIME_GENERATION=%s\n' "$RUNTIME_GENERATION"
 elif [ "${CASE_NAME}" = 'preflight' ]; then
     run_preflight
-elif [ "${CASE_NAME}" = 'preflight_and_restart' ]; then
+elif [ "${CASE_NAME}" = 'preflight_and_restart' ] || \
+    [ "${CASE_NAME}" = 'worker_transient_readiness' ] || \
+    [ "${CASE_NAME}" = 'worker_old_valid_drain' ] || \
+    [ "${CASE_NAME}" = 'worker_unknown_invalid' ] || \
+    [ "${CASE_NAME}" = 'worker_no_new' ] || \
+    [ "${CASE_NAME}" = 'worker_generation_unreadable' ] || \
+    [ "${CASE_NAME}" = 'worker_persistent' ]; then
     run_preflight
     run_restart
 elif [ "${CASE_NAME}" = 'restart' ]; then
@@ -233,10 +335,12 @@ fi
         self.proc = self.case_dir / 'proc'
         self.home = self.case_dir / 'home'
         self.venv = self.case_dir / 'venv'
+        self.app_dir = self.case_dir / 'app'
         self.calls = self.case_dir / 'calls'
         (self.proc / 'root').mkdir(parents=True)
         (self.proc / 'sys' / 'kernel' / 'random').mkdir(parents=True)
         self.home.mkdir()
+        self.app_dir.mkdir()
         (self.venv / 'bin').mkdir(parents=True)
         self.calls.write_text('')
         (self.proc / 'sys' / 'kernel' / 'random' / 'boot_id').write_text(
@@ -260,6 +364,7 @@ fi
             'curl_count': '0',
             'sleep_count': '0',
             'generation_count': '0',
+            'ps_count': '0',
         }
         for key, value in defaults.items():
             self._write_root(key, value)
@@ -267,8 +372,11 @@ fi
         self.pid_file.write_text('100\n')
         self.write_process(100)
         self.write_process(101)
+        self.write_process(102)
         self._write_children(100, [101])
         self._write_children(101, [])
+        self._write_children(102, [])
+        self._write_root('default_hup_worker', '102\n')
 
     def _write_root(self, name, value):
         path = self.proc / 'root' / name
@@ -280,7 +388,7 @@ fi
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(' '.join(str(child) for child in children))
 
-    def _valid_argv(self, interpreter=None, module=False):
+    def _valid_argv(self, interpreter=None, module=True):
         interpreter = interpreter or str(self.venv / 'bin' / 'python')
         if module:
             return [interpreter, '-m', 'gunicorn', 'tomb.wsgi:application']
@@ -296,7 +404,6 @@ fi
             f'PATH={self.venv}/bin:/usr/local/bin:/usr/bin:/bin',
             f'HOME={self.home}',
             'PYTHONNOUSERSITE=1',
-            'PYTHONPATH=/opt/tomb-safe',
         ]
 
     def write_process(
@@ -307,15 +414,21 @@ fi
         start='100000',
         children=None,
     ):
-        argv = argv or self._valid_argv()
-        environ = environ or self._valid_environment()
+        argv = self._valid_argv() if argv is None else argv
+        environ = self._valid_environment() if environ is None else environ
         directory = self.proc / str(pid)
         directory.mkdir(parents=True, exist_ok=True)
+        cwd = directory / 'cwd'
+        if cwd.is_symlink():
+            cwd.unlink()
+        cwd.symlink_to(self.app_dir, target_is_directory=True)
         (directory / 'cmdline').write_bytes(
-            b'\0'.join(os.fsencode(argument) for argument in argv) + b'\0'
+            b'\0'.join(os.fsencode(argument) for argument in argv)
+            + (b'\0' if argv else b'')
         )
         (directory / 'environ').write_bytes(
-            b'\0'.join(os.fsencode(entry) for entry in environ) + b'\0'
+            b'\0'.join(os.fsencode(entry) for entry in environ)
+            + (b'\0' if environ else b'')
         )
         (directory / 'args').write_text(' '.join(argv) + '\n')
         (directory / 'stat').write_text(
@@ -327,6 +440,16 @@ fi
         if children is not None:
             self._write_children(pid, children)
 
+    def write_pair(self, argv=None, environ=None):
+        self.write_process(100, argv=argv, environ=environ, children=[101])
+        self.write_process(101, argv=argv, environ=environ, children=[])
+
+    def set_process_cwd(self, pid, directory):
+        cwd = self.proc / str(pid) / 'cwd'
+        if cwd.is_symlink():
+            cwd.unlink()
+        cwd.symlink_to(directory, target_is_directory=True)
+
     def _environment(self, case_name):
         environment = os.environ.copy()
         environment.update({
@@ -335,6 +458,8 @@ fi
             'FAKE_VENV': str(self.venv),
             'ACTIVATED_VENV_DIR': str(self.venv),
             'ACTIVE_VENV_DIR': str(self.venv),
+            'APP_DIR': str(self.app_dir),
+            'ACTIVE_APP_DIR': str(self.app_dir),
             'HOME': str(self.home),
             'CALLS_FILE': str(self.calls),
             'CASE_NAME': case_name,
@@ -493,6 +618,21 @@ fi
                 result = self.run_case('preflight_and_restart')
                 self.assert_aborts_without_fetch_or_restart(result)
 
+        table_cases = {
+            'nonnumeric_ppid': ('100 1\n101 invalid\n', 0),
+            'extra_column': ('100 1\n101 100 unexpected\n', 0),
+            'partial_output_with_error': ('100 1\n101 100\n', 1),
+            'empty_table': ('', 0),
+        }
+        for name, (table, status) in table_cases.items():
+            with self.subTest(name=name):
+                self._new_case(f'worker-table-{name}')
+                self.write_pair()
+                self._write_root('ps_table_override', table)
+                self._write_root('ps_table_status', str(status))
+                result = self.run_case('preflight_and_restart')
+                self.assert_aborts_without_fetch_or_restart(result)
+
     def test_f04_nonnumeric_generation_aborts_before_fetch_and_restart(self):
         for start in ('abc', '-1', '12.5', ''):
             with self.subTest(start=start):
@@ -560,21 +700,388 @@ fi
         })
         self.assert_aborts_without_fetch_or_restart(result)
 
-    def test_valid_python_invocations_complete_preflight_and_hup(self):
-        for name in ('script', 'module', 'relative', 'python3_symlink'):
+    def test_f08_only_unambiguous_module_invocations_complete_preflight_and_hup(self):
+        for name in (
+            'absolute',
+            'allowed_options',
+            'relative_file_options',
+            'safe_additional_options',
+            'safe_pythonpath',
+            'trusted_subdirectory_pythonpath',
+            'canonical_app_pythonpath',
+            'safe_gunicorn_cmd_args',
+            'relative',
+            'python3_symlink',
+            'empty_pythonpath',
+            'missing_virtual_env',
+            'empty_gunicorn_cmd_args',
+        ):
             with self.subTest(name=name):
                 self._new_case(f'valid-{name}')
-                if name == 'script':
-                    argv = self._valid_argv()
-                elif name == 'module':
-                    argv = self._valid_argv(module=True)
+                argv = self._valid_argv()
+                environ = self._valid_environment()
+                site_packages = self.venv / 'lib' / 'python3.12' / 'site-packages'
+                if name in (
+                    'safe_additional_options', 'safe_pythonpath',
+                    'safe_gunicorn_cmd_args',
+                ):
+                    site_packages.mkdir(parents=True)
+                if name == 'allowed_options':
+                    access_dir = self.home / '.local' / 'share' / 'tomb'
+                    error_dir = self.home / '.localized' / 'tomb'
+                    access_dir.mkdir(parents=True)
+                    error_dir.mkdir(parents=True)
+                    argv += [
+                        '--bind', '127.0.0.1:8001',
+                        '--workers=2',
+                        '--pid', str(self.app_dir / 'gunicorn.pid'),
+                        '--access-logfile', str(access_dir / 'access.log'),
+                        '--error-logfile=' + str(error_dir / 'error.log'),
+                    ]
+                elif name == 'relative_file_options':
+                    argv += [
+                        '--pid', 'gunicorn.pid',
+                        '--access-logfile', 'logs/access.log',
+                        '--error-logfile=-',
+                    ]
+                elif name == 'safe_additional_options':
+                    argv += [
+                        '--backlog', '128',
+                        '--worker-class', 'gthread',
+                        '--threads=2',
+                        '--worker-connections', '100',
+                        '--max-requests', '1000',
+                        '--max-requests-jitter=50',
+                        '--timeout', '30',
+                        '--graceful-timeout', '20',
+                        '--keep-alive=5',
+                        '--limit-request-line', '4094',
+                        '--limit-request-fields', '50',
+                        '--limit-request-field-size=8190',
+                        '--log-level', 'info',
+                        '--pythonpath', f'{self.app_dir},{site_packages}',
+                    ]
+                elif name == 'safe_pythonpath':
+                    (site_packages / 'gunicorn').mkdir()
+                    environ.append(f'PYTHONPATH={self.app_dir}:{site_packages}')
+                elif name == 'trusted_subdirectory_pythonpath':
+                    app_plugins = self.app_dir / 'plugins'
+                    venv_helpers = self.venv / 'helpers'
+                    app_plugins.mkdir()
+                    venv_helpers.mkdir()
+                    environ.append(f'PYTHONPATH={app_plugins}:{venv_helpers}')
+                elif name == 'canonical_app_pythonpath':
+                    environ.append(
+                        f'PYTHONPATH={self.app_dir}/../{self.app_dir.name}'
+                    )
+                elif name == 'safe_gunicorn_cmd_args':
+                    environ.append(
+                        'GUNICORN_CMD_ARGS=--workers 3 --timeout 30 '
+                        f'--pythonpath {self.app_dir}'
+                    )
+                    argv += ['--workers', '2']
                 elif name == 'relative':
                     argv = self._valid_argv(interpreter='python')
-                else:
+                elif name == 'python3_symlink':
                     interpreter = self.venv / 'bin' / 'python3'
                     interpreter.symlink_to(self.venv / 'bin' / 'python')
                     argv = self._valid_argv(interpreter=str(interpreter))
-                self.write_process(100, argv=argv, children=[101])
-                self.write_process(101, argv=argv, children=[])
+                elif name == 'empty_pythonpath':
+                    environ.append('PYTHONPATH=')
+                elif name == 'missing_virtual_env':
+                    environ = [
+                        entry for entry in environ
+                        if not entry.startswith('VIRTUAL_ENV=')
+                    ]
+                elif name == 'empty_gunicorn_cmd_args':
+                    environ.append('GUNICORN_CMD_ARGS=')
+                self.write_pair(argv=argv, environ=environ)
                 result = self.run_case('preflight_and_restart')
                 self.assert_valid_combined_run(result)
+
+    def test_f08_script_shebang_and_ambiguous_argv_abort_before_fetch_and_restart(self):
+        for name in (
+            'python_script',
+            'direct_shebang',
+            'app_without_colon',
+            'options_before_app',
+            'trailing_empty_argument',
+            'extra_positional',
+        ):
+            with self.subTest(name=name):
+                self._new_case(f'invalid-{name}')
+                if name == 'python_script':
+                    argv = self._valid_argv(module=False)
+                elif name == 'direct_shebang':
+                    argv = [
+                        str(self.venv / 'bin' / 'gunicorn'),
+                        'tomb.wsgi:application',
+                    ]
+                elif name == 'app_without_colon':
+                    argv = [
+                        str(self.venv / 'bin' / 'python'),
+                        '-m', 'gunicorn', 'tomb.wsgi',
+                    ]
+                elif name == 'options_before_app':
+                    argv = [
+                        str(self.venv / 'bin' / 'python'),
+                        '-m', 'gunicorn', '--bind', '127.0.0.1:8001',
+                        'tomb.wsgi:application',
+                    ]
+                elif name == 'trailing_empty_argument':
+                    argv = self._valid_argv() + ['']
+                else:
+                    argv = self._valid_argv() + ['tomb.wsgi:application']
+                self.write_pair(argv=argv)
+                result = self.run_case('preflight_and_restart')
+                self.assert_aborts_without_fetch_or_restart(result)
+
+    def test_f06_gunicorn_options_and_environment_abort_before_fetch_and_restart(self):
+        option_cases = {
+            'user_site_pythonpath': lambda: [
+                '--pythonpath=' + str(
+                    self.home / '.local' / 'lib' / 'python3.12' / 'site-packages'
+                )
+            ],
+            'external_pythonpath': lambda: [
+                '--pythonpath=' + str(self.case_dir / 'external')
+            ],
+            'config': lambda: ['--config=' + str(self.app_dir / 'settings.py')],
+            'chdir': lambda: ['--chdir=/tmp'],
+            'daemon': lambda: ['--daemon'],
+            'raw_env': lambda: ['--raw-env=SECRET=value'],
+            'reload': lambda: ['--reload'],
+            'preload': lambda: ['--preload'],
+            'log_config': lambda: ['--log-config=/tmp/logging.json'],
+            'paste': lambda: ['--paste=tomb.wsgi:application'],
+            'foreign_worker_class': lambda: ['--worker-class=foreign'],
+            'unknown': lambda: ['--unknown=value'],
+            'missing_option_value': lambda: ['--bind'],
+            'workers_zero': lambda: ['--workers=0'],
+            'threads_zero': lambda: ['--threads=0'],
+            'timeout_negative': lambda: ['--timeout=-1'],
+            'log_level_verbose': lambda: ['--log-level=verbose'],
+            'empty_pythonpath': lambda: ['--pythonpath='],
+            'too_many_request_fields': lambda: ['--limit-request-fields=1001'],
+        }
+        for name, options_factory in option_cases.items():
+            with self.subTest(kind='argv', name=name):
+                self._new_case(f'option-{name}')
+                (self.case_dir / 'external').mkdir()
+                user_site = (
+                    self.home / '.local' / 'lib' / 'python3.12' / 'site-packages'
+                )
+                user_site.mkdir(parents=True)
+                self.write_pair(argv=self._valid_argv() + options_factory())
+                result = self.run_case('preflight_and_restart')
+                self.assert_aborts_without_fetch_or_restart(result)
+
+        for target in (100, 101):
+            for name in (
+                'gunicorn_cmd_args_config',
+                'gunicorn_cmd_args_external_pythonpath',
+                'gunicorn_cmd_args_quoted',
+                'gunicorn_cmd_args_semicolon',
+                'gunicorn_cmd_args_overridden_invalid',
+                'pythonhome',
+                'empty_pythonhome',
+                'duplicate_pythonnousersite',
+                'duplicate_path',
+                'duplicate_gunicorn_cmd_args',
+            ):
+                with self.subTest(kind='environment', target=target, name=name):
+                    self._new_case(f'env-{target}-{name}')
+                    external = self.case_dir / 'external'
+                    external.mkdir()
+                    environ = self._valid_environment()
+                    if name == 'gunicorn_cmd_args_config':
+                        environ.append('GUNICORN_CMD_ARGS=--config=/tmp/gunicorn.py')
+                    elif name == 'gunicorn_cmd_args_external_pythonpath':
+                        environ.append(
+                            f'GUNICORN_CMD_ARGS=--pythonpath {external}'
+                        )
+                    elif name == 'gunicorn_cmd_args_quoted':
+                        environ.append(
+                            "GUNICORN_CMD_ARGS=--bind '127.0.0.1:8001'"
+                        )
+                    elif name == 'gunicorn_cmd_args_semicolon':
+                        environ.append(
+                            'GUNICORN_CMD_ARGS=--workers 2;--timeout 30'
+                        )
+                    elif name == 'gunicorn_cmd_args_overridden_invalid':
+                        environ.append(
+                            'GUNICORN_CMD_ARGS=--workers invalid --workers 2'
+                        )
+                    elif name == 'pythonhome':
+                        environ.append('PYTHONHOME=/tmp')
+                    elif name == 'empty_pythonhome':
+                        environ.append('PYTHONHOME=')
+                    elif name == 'duplicate_pythonnousersite':
+                        environ.append('PYTHONNOUSERSITE=1')
+                    elif name == 'duplicate_path':
+                        environ.append(f'PATH={self.venv}/bin:/usr/bin:/bin')
+                    else:
+                        environ.extend([
+                            'GUNICORN_CMD_ARGS=', 'GUNICORN_CMD_ARGS='
+                        ])
+                    self.write_process(100, children=[101])
+                    self.write_process(101, children=[])
+                    self.write_process(
+                        target,
+                        environ=environ,
+                        children=[101] if target == 100 else [],
+                    )
+                    result = self.run_case('preflight_and_restart')
+                    self.assert_aborts_without_fetch_or_restart(result)
+
+    def test_f06_cwd_config_and_module_shadow_abort_before_fetch_and_restart(self):
+        for name in (
+            'cwd_master',
+            'cwd_worker',
+            'config_file',
+            'module_file',
+            'module_package',
+            'module_extension',
+        ):
+            with self.subTest(name=name):
+                self._new_case(f'layout-{name}')
+                self.write_pair()
+                if name in ('cwd_master', 'cwd_worker'):
+                    other = self.case_dir / 'other'
+                    other.mkdir()
+                    self.set_process_cwd(100 if name == 'cwd_master' else 101, other)
+                elif name == 'config_file':
+                    (self.app_dir / 'gunicorn.conf.py').write_text('')
+                elif name == 'module_file':
+                    (self.app_dir / 'gunicorn.py').write_text('')
+                elif name == 'module_package':
+                    (self.app_dir / 'gunicorn').mkdir()
+                    (self.app_dir / 'gunicorn' / '__init__.py').write_text('')
+                else:
+                    (self.app_dir / 'gunicorn.cpython-312-x86_64-linux-gnu.so').write_text('')
+                result = self.run_case('preflight_and_restart')
+                self.assert_aborts_without_fetch_or_restart(result)
+
+    def test_f07_pythonpath_and_noncanonical_paths_abort_before_fetch_and_restart(self):
+        cases = {
+            'user_site': lambda: str(self.user_site),
+            'dotdot_user_site': lambda: str(
+                self.home / 'work' / '..' / '.local' / 'lib'
+                / 'python3.12' / 'site-packages'
+            ),
+            'relative_parent': lambda: '../.local/lib/python3.12/site-packages',
+            'external_path': lambda: str(self.case_dir / 'external'),
+            'localized_path': lambda: str(self.home / '.localized' / 'python'),
+            'missing_app_subdirectory': lambda: str(self.app_dir / 'missing'),
+            'empty_leading': lambda: f':{self.app_dir}',
+            'empty_trailing': lambda: f'{self.app_dir}:',
+            'empty_middle': lambda: f'{self.app_dir}::{self.venv}',
+        }
+        for target in (100, 101):
+            for name, value_factory in cases.items():
+                with self.subTest(target=target, name=name):
+                    self._new_case(f'pythonpath-{target}-{name}')
+                    self.user_site = (
+                        self.home / '.local' / 'lib' / 'python3.12' / 'site-packages'
+                    )
+                    self.user_site.mkdir(parents=True)
+                    (self.case_dir / 'external').mkdir()
+                    (self.home / '.localized' / 'python').mkdir(parents=True)
+                    (self.app_dir / 'plugins').mkdir()
+                    (self.venv / 'lib' / 'python3.12').mkdir(parents=True)
+                    environ = self._valid_environment()
+                    environ.append(f'PYTHONPATH={value_factory()}')
+                    self.write_process(100, children=[101])
+                    self.write_process(101, children=[])
+                    self.write_process(
+                        target,
+                        environ=environ,
+                        children=[101] if target == 100 else [],
+                    )
+                    result = self.run_case('preflight_and_restart')
+                    self.assert_aborts_without_fetch_or_restart(result)
+
+        for name in ('app_shadow_pythonpath', 'venv_shadow_pythonpath'):
+            with self.subTest(name=name):
+                self._new_case(name)
+                if name == 'app_shadow_pythonpath':
+                    shadow_dir = self.app_dir / 'plugins'
+                else:
+                    shadow_dir = self.venv / 'helpers'
+                shadow_dir.mkdir()
+                (shadow_dir / 'gunicorn.py').write_text('')
+                environ = self._valid_environment()
+                environ.append(f'PYTHONPATH={shadow_dir}')
+                self.write_pair(environ=environ)
+                result = self.run_case('preflight_and_restart')
+                self.assert_aborts_without_fetch_or_restart(result)
+
+        for name in ('argv_dotdot_user_site', 'maps_dotdot_user_site'):
+            with self.subTest(name=name):
+                self._new_case(name)
+                user_site = (
+                    self.home / '.local' / 'lib' / 'python3.12' / 'site-packages'
+                )
+                user_site.mkdir(parents=True)
+                noncanonical = str(
+                    self.home / 'work' / '..' / '.local' / 'lib'
+                    / 'python3.12' / 'site-packages' / 'foreign.so'
+                )
+                self.write_pair()
+                if name == 'argv_dotdot_user_site':
+                    argv = self._valid_argv() + ['--access-logfile=' + noncanonical]
+                    self.write_pair(argv=argv)
+                else:
+                    (self.proc / '100' / 'maps').write_text(
+                        '00400000-00452000 r-xp 00000000 08:02 12345 '
+                        + noncanonical + '\n'
+                    )
+                result = self.run_case('preflight_and_restart')
+                self.assert_aborts_without_fetch_or_restart(result)
+
+    def test_f09_known_old_workers_drain_before_strict_readiness(self):
+        for case_name in ('worker_transient_readiness', 'worker_old_valid_drain'):
+            with self.subTest(case=case_name):
+                self._new_case(case_name.replace('_', '-'))
+                result = self.run_case(case_name)
+                self.assert_valid_combined_run(result)
+                self.assertIn(
+                    'Laufzeitprüfung hup nach Versuch 2 von 10 bestanden',
+                    result.stdout,
+                )
+                self.assertEqual(
+                    (self.proc / 'root' / 'sleep_count').read_text(), '1'
+                )
+                self.assertEqual(
+                    (self.proc / 'root' / 'curl_count').read_text(), '1'
+                )
+
+    def test_f09_persistent_known_old_worker_aborts_after_retry_limit(self):
+        self._new_case('worker-persistent')
+        result = self.run_case('worker_persistent')
+        self.assertNotEqual(result.returncode, 0, msg=result.stdout)
+        self.assertNotIn('Update abgeschlossen', result.stdout)
+        self.assertEqual(self._calls().count('fetch'), 1)
+        self.assertEqual(self._calls().count('restart'), 1)
+        self.assertEqual((self.proc / 'root' / 'sleep_count').read_text(), '9')
+        self.assertEqual((self.proc / 'root' / 'curl_count').read_text(), '0')
+
+    def test_f09_unknown_invalid_worker_and_missing_new_worker_abort(self):
+        for case_name in (
+            'worker_unknown_invalid', 'worker_no_new', 'worker_generation_unreadable'
+        ):
+            with self.subTest(case=case_name):
+                self._new_case(case_name.replace('_', '-'))
+                if case_name == 'worker_unknown_invalid':
+                    self.write_process(103, children=[])
+                result = self.run_case(case_name)
+                self.assertNotEqual(result.returncode, 0, msg=result.stdout)
+                self.assertNotIn('Update abgeschlossen', result.stdout)
+                self.assertEqual(self._calls().count('fetch'), 1)
+                self.assertEqual(self._calls().count('restart'), 1)
+                self.assertEqual(
+                    (self.proc / 'root' / 'sleep_count').read_text(), '9'
+                )
+                self.assertEqual(
+                    (self.proc / 'root' / 'curl_count').read_text(), '0'
+                )

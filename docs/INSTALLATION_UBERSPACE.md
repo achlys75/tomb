@@ -160,24 +160,37 @@ uberspace service add tomb \
   "$HOME/tomb/venv/bin/python -m gunicorn tomb.wsgi:application --bind 0.0.0.0:8001 --workers 2" \
   --workdir "$HOME/tomb" \
   --directive Environment=PYTHONNOUSERSITE=1 \
+  --directive Environment=PYTHONPATH= \
+  --directive Environment=GUNICORN_CMD_ARGS= \
+  --directive Environment=VIRTUAL_ENV="$HOME/tomb/venv" \
+  --directive UnsetEnvironment=PYTHONHOME \
+  --directive UnsetEnvironment=PYTHONUSERBASE \
   --directive Restart=always --directive RestartSec=5
 ```
 
 For an installation without systemd, start Gunicorn with a PID file instead:
 
 ```bash
-cd ~/tomb
+cd "$HOME/tomb"
 source venv/bin/activate
+unset PYTHONPATH PYTHONUSERBASE GUNICORN_CMD_ARGS PYTHONHOME
 export PYTHONNOUSERSITE=1
-python -m gunicorn tomb.wsgi:application --bind 0.0.0.0:8001 --daemon --pid "$HOME/tomb/gunicorn.pid"
+mkdir -p "$HOME/.local/share/tomb"
+nohup "$HOME/tomb/venv/bin/python" -m gunicorn tomb.wsgi:application \
+  --bind 0.0.0.0:8001 --workers 2 --pid "$HOME/tomb/gunicorn.pid" \
+  >> "$HOME/.local/share/tomb/gunicorn.log" 2>&1 &
 ```
 
 The start deliberately uses the activated venv's Python interpreter and
-`-m gunicorn`. The update rejects direct execution of `venv/bin/gunicorn`,
-because argv0 is then not an unambiguous Python interpreter.
+`-m gunicorn`. The update rejects direct execution of `venv/bin/gunicorn`, the
+script form `venv/bin/python venv/bin/gunicorn`, and `--daemon`.
 `PYTHONNOUSERSITE=1` must be visible in the environment of the master and every
-worker. For an existing installation, adjust the service or start configuration
-accordingly and restart the service in a controlled manner before updating.
+worker. `PYTHONPATH`, `--pythonpath`, and `GUNICORN_CMD_ARGS` may be absent or
+empty. Set values are subject to the allowlist, canonicalization, and parsing
+rules below. External, relative, and actual user-site package paths are
+prohibited, and `PYTHONHOME` must not be set. For an existing installation,
+adjust the service or start configuration accordingly and restart the service
+in a controlled manner before updating.
 
 Uberspace 8 uses systemd user services, not supervisord. Legacy supervisord
 configurations are supported by the update script only as a fallback.
@@ -236,16 +249,23 @@ The script performs these controlled steps:
    and `pg_dump` capabilities. Before `git fetch`, compare the Python environment
    of the running Gunicorn master with the activated `VENV_DIR`. This applies to
    PID, systemd, and supervisord operation. Only
-   `venv/bin/python venv/bin/gunicorn tomb.wsgi:application` and
-   `venv/bin/python -m gunicorn tomb.wsgi:application` are accepted, with
-   options only after the app. Helper scripts, option values, and direct
-   Gunicorn starter scripts do not count as an invocation. argv0 must be
-   provably identical to `venv/bin/python` by path and inode. Every worker child
-   undergoes the same identity, interpreter, and environment checks as the
+   `venv/bin/python -m gunicorn tomb.wsgi:application` is accepted, with options
+   only after the app. The allowlist contains only `--bind`, `--workers`,
+   `--threads`, `--worker-class` (`sync` or `gthread`), `--worker-connections`,
+   `--backlog`, `--max-requests`, `--max-requests-jitter`, `--timeout`,
+   `--graceful-timeout`, `--keep-alive`, `--limit-request-line`,
+   `--limit-request-fields`, `--limit-request-field-size`, `--log-level`, `--pid`,
+   `--pythonpath`, `--access-logfile`, and `--error-logfile`, each with exactly
+   one value and the ranges defined in the script. Helper scripts, script and
+   shebang starts, `--daemon`, `--config`, `--chdir`, unknown options, and extra
+   arguments are rejected. argv0 must
+   be provably identical to `venv/bin/python` by path and inode. Every worker
+   child undergoes the same identity, interpreter, and environment checks as the
    master. A different interpreter or `VIRTUAL_ENV`, missing
-   `PYTHONNOUSERSITE=1`, user-local package paths, a `ps` error status, an empty
-   environment, missing `PATH` or `HOME`, or ambiguous `/proc` data abort before
-   fetch, backup, merge, and restart. The generation is derived from the kernel
+   `PYTHONNOUSERSITE=1`, invalid `PYTHONPATH` or `GUNICORN_CMD_ARGS` values, set
+   `PYTHONHOME`, duplicate security-relevant environment keys, user-local package
+   paths, a `ps` error status, an empty environment, missing `PATH` or `HOME`, or
+   ambiguous `/proc` data abort before fetch, backup, merge, and restart. The generation is derived from the kernel
    boot ID and a numeric process start time and detects PID reuse. Identity,
    environment, and generation are checked before restart, before every
    readiness request, and again after HTTP 200. After systemd and supervisord
@@ -285,10 +305,19 @@ The script performs these controlled steps:
    produce a new generation, while HUP must preserve the existing master
    generation. After ten failed attempts, the original checks run without error
    suppression and abort fail-closed with the concrete error. The subsequent
-   readiness rechecks remain in place.
+   readiness rechecks remain in place. Only after HUP are the old worker PIDs
+   and their generation tokens captured before the signal. During the bounded
+   drain, only these known old workers may be incomplete while their tokens
+   remain unchanged. At least one fully valid new worker is required, and every
+   old worker must have disappeared before success. Unknown or numerically
+   reused PIDs are checked strictly and must have a readable numeric generation.
+   Systemd, supervisord, and readiness have no
+   worker exception. Before fetch and restart, and for the final check, the mode
+   remains strict: every existing worker must pass.
 9. Check `/readiness/`, including database access. Identity, environment, and
-   generation are checked before every request and again after HTTP 200.
-   Residual risk R-01: a state change after the final check still cannot be
+   generation are checked before every request and again after HTTP 200. A
+   persistent environment change or worker finding during the request therefore
+   aborts before completion. Residual risk R-01: a state change after the final check still cannot be
    excluded atomically. There is no `pkill` and no automatic rollback.
 
 The retry attempts bridge startup phases in which MainPID has changed but argv,
@@ -304,24 +333,44 @@ isolated acceptance run.
 The identity check evaluates the position of individual argv tokens, not a
 substring of the whole command line. argv0 must match `python`,
 `python<major>`, or `python<major>.<minor>` and must be confirmed as
-`venv/bin/python` by the environment check.
-For the script form, argv1 must exactly match the activated venv's Gunicorn
-script. For the module form, argv1 must be `-m` and argv2 must be `gunicorn`.
-`tomb.wsgi` or `tomb.wsgi:application` must immediately follow. Helper scripts,
-Python options before the invocation, app names used as option values, and
-direct starter scripts as argv0 are rejected fail-closed. Because master and
-worker can have identical argv without `setproctitle`, at least one worker child
-process must be present. Every existing worker additionally undergoes the same
-interpreter and environment checks as the master.
+`venv/bin/python` by the environment check. argv1 must be `-m`, argv2 must be
+`gunicorn`, and argv3 must be exactly `tomb.wsgi:application`. Only the allowlist
+options listed above may follow. Helper scripts, Python options before the
+invocation, app names used as option values, direct starter scripts as argv0,
+empty extra arguments, and every other start form are rejected fail-closed.
+Because master and worker can have identical argv without `setproctitle`, at
+least one worker child process must be present. Every existing worker
+additionally undergoes the same interpreter and environment checks as the master.
 
-The argv and maps checks recognize actual Python user-site paths. An access log
-or another non-package file under `.local/share` is not a package finding.
-Entries under `.local` in `PYTHONPATH` remain prohibited. An empty process
-environment, missing `PATH` or `HOME`, missing or different
-`PYTHONNOUSERSITE=1`, or a `ps` error status aborts. `VIRTUAL_ENV` and
-`PYTHONPATH` may be absent with an absolute interpreter from the activated
-venv. The process start time in the generation token must contain digits only;
-empty, negative, and nonnumeric values are rejected.
+The process CWD must canonically match `ACTIVE_APP_DIR`. `gunicorn.conf.py` and
+any module file or package named `gunicorn` in that directory are prohibited.
+This prevents redirection of both the default configuration and module resolution
+for `-m gunicorn`. `realpath -m` canonicalizes paths before comparison. Worker
+children are enumerated with `ps -eo pid=,ppid=` because `/proc/.../children`
+is an optional kernel interface. A `ps` error status, including one with partial
+output, and empty or ambiguous table rows abort the check.
+
+The argv, environment, and maps checks recognize actual Python user-site paths,
+including option values and paths containing `..` after normalization. An access
+log or another non-package file under `.local/share` is not a package finding;
+`.localized` is not confused with `.local` either. Entries in `PYTHONPATH` and
+`--pythonpath` must be existing absolute directories whose canonical paths are
+inside the active app or venv tree. Relative, empty, missing, external, and actual
+user-site paths are rejected. The trusted venv's actual `site-packages` is
+allowed. Other app or venv search paths containing a Gunicorn module file or a
+package of the same name are rejected. PID and log paths are canonicalized,
+with relative values resolved against `ACTIVE_APP_DIR`; the files do not need to
+exist yet. Actual user-site package paths remain prohibited there.
+`GUNICORN_CMD_ARGS` may be absent or empty. A set value is read with `shlex` by
+Gunicorn, but only an unquoted, whitespace-separated subset of the allowlist is
+accepted. Quotes, backslashes, and shell metacharacters are prohibited. Every
+argv and environment option is validated, even when a later option overrides it.
+An empty process environment, missing `PATH` or `HOME`, missing or different
+`PYTHONNOUSERSITE=1`, invalid `GUNICORN_CMD_ARGS`, set `PYTHONHOME`, duplicate
+security-relevant environment variables, or a `ps` error status aborts.
+`VIRTUAL_ENV` may be absent with an absolutely verified interpreter from the
+activated venv. The process start time in the generation token must contain
+digits only; empty, negative, and nonnumeric values are rejected.
 
 `setproctitle` can replace the start command with a process title such as
 `gunicorn: master [...]`. If the interpreter can no longer be resolved

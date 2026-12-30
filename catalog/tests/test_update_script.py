@@ -53,20 +53,54 @@ class UpdateScriptContractTests(SimpleTestCase):
         runtime_check = self.script.index('check_gunicorn_python_environment "$pid"')
         self.assertLess(runtime_check, self.script.index('git fetch origin --tags'))
         self.assertIn('ACTIVATED_VENV_DIR=', self.script)
+        self.assertIn(
+            'unset PYTHONHOME PYTHONPATH PYTHONUSERBASE GUNICORN_CMD_ARGS',
+            self.script,
+        )
+        self.assertIn('export PYTHONNOUSERSITE=1', self.script)
         self.assertIn('python_path_in_active_venv', self.script)
         self.assertIn('user-lokale Python-Pakete', self.script)
         self.assertIn('MainPID', self.script)
-        self.assertIn('check_gunicorn_pid "$candidate" && check_gunicorn_python_environment "$candidate"', self.script)
-        self.assertIn('check_runtime_generation "$pid" "$INITIAL_RUNTIME_GENERATION"\n    RUNTIME_GENERATION="$INITIAL_RUNTIME_GENERATION"\n    kill -HUP "$pid"', self.script)
+        self.assertIn('check_runtime_process_identity "$candidate" "$mode"', self.script)
+        self.assertIn('capture_hup_worker_generations "$pid"', self.script)
+        self.assertIn('hup_worker_snapshot_unchanged "$pid"', self.script)
+        self.assertIn('check_runtime_generation "$pid" "$INITIAL_RUNTIME_GENERATION"\n    capture_hup_worker_generations "$pid"', self.script)
         self.assertIn('python_user_site_path', self.script)
         self.assertIn('setproctitle', self.script)
         self.assertIn('gunicorn_cmdline_matches', self.script)
+        self.assertIn('[ "${argv[1]:-}" = \'-m\' ] || return 1', self.script)
+        self.assertIn('[ "${argv[2]:-}" = \'gunicorn\' ] || return 1', self.script)
+        self.assertIn('[ "${argv[3]:-}" = \'tomb.wsgi:application\' ] || return 1', self.script)
+        self.assertNotIn('"$ACTIVATED_VENV_DIR/bin/gunicorn"|"$ACTIVE_VENV_DIR/bin/gunicorn"', self.script)
+        for option in (
+            '--bind', '--workers', '--threads', '--worker-class',
+            '--worker-connections', '--backlog', '--max-requests',
+            '--max-requests-jitter', '--timeout', '--graceful-timeout',
+            '--keep-alive', '--limit-request-line', '--limit-request-fields',
+            '--limit-request-field-size', '--log-level', '--pid',
+            '--pythonpath', '--access-logfile', '--error-logfile',
+        ):
+            self.assertIn(option, self.script)
+        for forbidden in (
+            '--config', '--chdir', '--daemon', '--raw-env', '--reload',
+            '--preload', '--log-config', '--paste',
+        ):
+            self.assertNotIn(f'{forbidden}|', self.script)
+        self.assertIn('gunicorn_options_match', self.script)
+        self.assertIn('gunicorn_module_shadow_present', self.script)
+        self.assertIn('canonical_absolute_path', self.script)
+        self.assertIn('mapfile -d \'\' -t argv', self.script)
+        self.assertIn('mapfile -d \'\' -t env_entries', self.script)
         self.assertIn('process_generation_token', self.script)
         self.assertIn('INITIAL_RUNTIME_GENERATION=', self.script)
         self.assertNotIn('ps -p "$check_pid" -o args= 2>/dev/null || true', self.script)
-        self.assertIn('[ -n "$process_env" ] ||', self.script)
+        self.assertIn('[ "${#env_entries[@]}" -gt 0 ] ||', self.script)
         self.assertIn('[ -n "$process_path" ] ||', self.script)
         self.assertIn('[ -n "$process_home" ] ||', self.script)
+        self.assertIn('[ "$pythonhome_seen" -eq 0 ] ||', self.script)
+        self.assertIn('validate_pythonpath_list "$process_pythonpath"', self.script)
+        self.assertIn('parse_gunicorn_cmd_args "$process_gunicorn_cmd_args"', self.script)
+        self.assertIn('validate_gunicorn_options "$process_home_real"', self.script)
 
     def test_update_is_serialized_and_uses_readiness(self):
         self.assertIn('flock -n 9', self.script)
@@ -82,6 +116,13 @@ class UpdateScriptContractTests(SimpleTestCase):
         final_generation_check = self.script.index('check_runtime_generation "$pid" "$RUNTIME_GENERATION"', readiness_result)
         self.assertGreater(final_environment_check, readiness_result)
         self.assertGreater(final_generation_check, readiness_result)
+        readiness_loop = self.script[
+            self.script.index("http_code='000'"):readiness_result
+        ]
+        self.assertIn('check_gunicorn_pid "$pid" strict', readiness_loop)
+        final_checks = self.script[readiness_result:]
+        self.assertIn('\ncheck_gunicorn_pid "$pid"\ncheck_gunicorn_python_environment "$pid"', final_checks)
+        self.assertNotIn('check_gunicorn_pid "$pid" strict', final_checks)
 
     def test_systemd_is_supported_without_removing_legacy_fallbacks(self):
         self.assertIn('systemctl --user is-active --quiet "$SYSTEMD_SERVICE"', self.script)
@@ -94,7 +135,9 @@ class UpdateScriptContractTests(SimpleTestCase):
         self.assertNotIn('sleep 3', self.script)
         self.assertIn('Hauptprozess nach dem systemd-Neustart', self.script)
         self.assertIn('PID nach dem supervisord-Neustart', self.script)
-        self.assertIn('/task/$check_pid/children', self.script)
+        self.assertIn('ps -eo pid=,ppid=', self.script)
+        self.assertIn('gunicorn_worker_pids "$check_pid"', self.script)
+        self.assertNotIn('/task/$check_pid/children', self.script)
         self.assertIn('/proc/sys/kernel/random/boot_id', self.script)
         self.assertIn('stat_fields[19]', self.script)
         self.assertIn('systemd-Neustart hat keine neue Prozessgeneration erzeugt', self.script)
@@ -112,7 +155,9 @@ class UpdateScriptContractTests(SimpleTestCase):
         self.assertIn('process_generation_token "$candidate"', retry_loop)
         self.assertIn('[ "$candidate_generation" != "$expected_generation" ]', retry_loop)
         self.assertIn('[ "$candidate_generation" = "$expected_generation" ]', retry_loop)
-        self.assertIn('check_gunicorn_pid "$candidate" && check_gunicorn_python_environment "$candidate"', retry_loop)
+        self.assertIn('check_runtime_process_identity "$candidate" "$mode"', retry_loop)
+        self.assertIn('check_gunicorn_pid "$check_pid" hup-transition', self.script)
+        self.assertIn('check_gunicorn_pid "$check_pid" strict', self.script)
         self.assertIn('[ "$attempt" -eq 10 ] || sleep 1', retry_loop)
 
         final_checks = wait[loop_end:]
@@ -127,7 +172,18 @@ class UpdateScriptContractTests(SimpleTestCase):
         self.assertIn('systemctl --user enable --now $SYSTEMD_UNIT', self.install)
         self.assertIn('python -m pip check', self.install)
         self.assertIn('Systemd-Dienstdatei existiert bereits', self.install)
+        self.assertIn(
+            'unset PYTHONHOME PYTHONPATH PYTHONUSERBASE GUNICORN_CMD_ARGS',
+            self.install,
+        )
+        self.assertIn('export PYTHONNOUSERSITE=1', self.install)
         self.assertIn('Environment=PYTHONNOUSERSITE=1', self.install)
+        self.assertIn('Environment=PYTHONPATH=', self.install)
+        self.assertIn('Environment=GUNICORN_CMD_ARGS=', self.install)
+        self.assertIn('Environment=VIRTUAL_ENV=$APP_DIR/venv', self.install)
+        self.assertIn('UnsetEnvironment=PYTHONHOME', self.install)
+        self.assertIn('UnsetEnvironment=PYTHONUSERBASE', self.install)
+        self.assertIn('WorkingDirectory=$APP_DIR', self.install)
         self.assertIn(
             'ExecStart=$APP_DIR/venv/bin/python -m gunicorn tomb.wsgi:application',
             self.install,
