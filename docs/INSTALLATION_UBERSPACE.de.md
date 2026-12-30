@@ -260,7 +260,7 @@ Das Skript führt folgende kontrollierte Schritte aus:
    `--worker-class` (`sync` oder `gthread`), `--worker-connections`, `--backlog`,
    `--max-requests`, `--max-requests-jitter`, `--timeout`, `--graceful-timeout`,
    `--keep-alive`, `--limit-request-line`, `--limit-request-fields`,
-   `--limit-request-field-size`, `--log-level`, `--pid`, `--pythonpath`,
+   `--limit-request-field_size`, `--log-level`, `--pid`, `--pythonpath`,
    `--access-logfile` und `--error-logfile`, jeweils mit genau einem Wert und
    den im Skript festgelegten Wertebereichen. Helper-Skripte, Skript- und
    Shebangstarts, `--daemon`, `--config`, `--chdir`, unbekannte Optionen und
@@ -273,6 +273,11 @@ Das Skript führt folgende kontrollierte Schritte aus:
    Umgebungsvariablen, user-lokalen Paketpfaden, `ps`-Fehlern, leerer Prozessumgebung, fehlendem
    `PATH`/`HOME` oder nicht eindeutiger `/proc`-Prüfung bricht das Skript vor
    Fetch, Backup, Merge und Neustart ab.
+   Die Schreibweise `--limit-request-field_size` mit Underscore zwischen
+   `field` und `size` ist absichtlich und entspricht dem Gunicorn-Parser.
+   Als `site-packages` akzeptiert das Skript ausschließlich Pfade, die
+   `venv/bin/python` selbst meldet. Über diese Pfade muss genau ein
+   reguläres Gunicorn-Paket ohne konkurrierende Moduldatei nachweisbar sein.
    Ein Generationstoken aus Boot-ID und numerischer Prozessstartzeit wird
    ebenfalls vor Fetch erfasst. `flock` verhindert ein zweites gleichzeitiges
    Update.

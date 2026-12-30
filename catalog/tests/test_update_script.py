@@ -77,10 +77,11 @@ class UpdateScriptContractTests(SimpleTestCase):
             '--worker-connections', '--backlog', '--max-requests',
             '--max-requests-jitter', '--timeout', '--graceful-timeout',
             '--keep-alive', '--limit-request-line', '--limit-request-fields',
-            '--limit-request-field-size', '--log-level', '--pid',
+            '--limit-request-field_size', '--log-level', '--pid',
             '--pythonpath', '--access-logfile', '--error-logfile',
         ):
             self.assertIn(option, self.script)
+        self.assertNotIn('--limit-request-field-size', self.script)
         for forbidden in (
             '--config', '--chdir', '--daemon', '--raw-env', '--reload',
             '--preload', '--log-config', '--paste',
@@ -88,6 +89,11 @@ class UpdateScriptContractTests(SimpleTestCase):
             self.assertNotIn(f'{forbidden}|', self.script)
         self.assertIn('gunicorn_options_match', self.script)
         self.assertIn('gunicorn_module_shadow_present', self.script)
+        self.assertIn('active_venv_site_packages', self.script)
+        self.assertIn('site.getsitepackages([sys.argv[1]])', self.script)
+        self.assertIn('gunicorn_site_packages_unambiguous "$canonical"', self.script)
+        self.assertIn('gunicorn_site_packages_candidate_present', self.script)
+        self.assertIn('[ "$site_package_candidates" -eq 1 ]', self.script)
         self.assertIn('canonical_absolute_path', self.script)
         self.assertIn('mapfile -d \'\' -t argv', self.script)
         self.assertIn('mapfile -d \'\' -t env_entries', self.script)

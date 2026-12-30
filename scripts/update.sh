@@ -160,7 +160,7 @@ gunicorn_options_match() {
             --bind|--workers|--threads|--worker-class|--worker-connections|\
 --backlog|--max-requests|--max-requests-jitter|--timeout|--graceful-timeout|\
 --keep-alive|--limit-request-line|--limit-request-fields|\
---limit-request-field-size|--log-level|--pid|--pythonpath|\
+--limit-request-field_size|--log-level|--pid|--pythonpath|\
 --access-logfile|--error-logfile)
                 name="$argument"
                 index=$((index + 1))
@@ -171,7 +171,7 @@ gunicorn_options_match() {
 --worker-connections=*|--backlog=*|--max-requests=*|\
 --max-requests-jitter=*|--timeout=*|--graceful-timeout=*|--keep-alive=*|\
 --limit-request-line=*|--limit-request-fields=*|\
---limit-request-field-size=*|--log-level=*|--pid=*|--pythonpath=*|\
+--limit-request-field_size=*|--log-level=*|--pid=*|--pythonpath=*|\
 --access-logfile=*|--error-logfile=*)
                 name="${argument%%=*}"
                 value="${argument#*=}"
@@ -213,7 +213,7 @@ gunicorn_options_match() {
             --keep-alive)
                 gunicorn_integer_value_match "$value" 0 65535 || return 1
                 ;;
-            --limit-request-line|--limit-request-field-size)
+            --limit-request-line|--limit-request-field_size)
                 gunicorn_integer_value_match "$value" 0 1048576 || return 1
                 ;;
             --limit-request-fields)
@@ -263,15 +263,96 @@ parse_gunicorn_cmd_args() {
     gunicorn_options_match "${PARSED_GUNICORN_CMD_ARGS[@]}"
 }
 
+# Das tatsächliche site-packages wird vom vertrauten Interpreter selbst
+# abgeleitet. -I ignoriert Python-Umgebungsvariablen und -S verhindert die
+# automatische Ausführung von sitecustomize, usercustomize und .pth-Dateien.
+# site.getsitepackages mit explizitem Präfix führt danach nur die reine
+# Pfadberechnung für genau diesen Interpreter aus.
+active_venv_site_packages() {
+    local active_root expected_python output line canonical existing duplicate
+    local printed=0
+    local -a lines=()
+    local -a printed_paths=()
+    active_root=$(canonical_absolute_path "$ACTIVE_VENV_DIR") || return 1
+    expected_python="$active_root/bin/python"
+    [ -f "$expected_python" ] && [ -x "$expected_python" ] || return 1
+    output=$("$expected_python" -I -S -c \
+        'import site, sys; print("\n".join(site.getsitepackages([sys.argv[1]])))' \
+        "$active_root" 2>/dev/null) || return 1
+    [ -n "$output" ] || return 1
+    mapfile -t lines <<< "$output"
+    [ "${#lines[@]}" -gt 0 ] || return 1
+    for line in "${lines[@]}"; do
+        [ -n "$line" ] || return 1
+        canonical=$(canonical_absolute_path "$line") || return 1
+        path_is_within "$canonical" "$active_root" || return 1
+        [ -d "$canonical" ] || continue
+        duplicate=0
+        for existing in "${printed_paths[@]}"; do
+            if [ "$canonical" = "$existing" ]; then
+                duplicate=1
+            fi
+        done
+        [ "$duplicate" -eq 0 ] || continue
+        printf '%s\n' "$canonical"
+        printed_paths+=("$canonical")
+        printed=1
+    done
+    [ "$printed" -eq 1 ]
+}
+
+# Im echten site-packages ist das installierte Gunicorn-Paket erwartet. Es muss
+# ein reguläres Paket mit __init__.py direkt in diesem Verzeichnis sein.
+# Konkurrierende Moduldateien oder alternative Paket-Initialisierer werden
+# abgelehnt, statt sich auf die Loader-Reihenfolge zu verlassen.
+gunicorn_site_packages_unambiguous() {
+    local directory="$1" package_dir package_init candidate
+    package_dir=$(canonical_absolute_path "$directory/gunicorn") || return 1
+    [ -d "$package_dir" ] || return 1
+    [ "${package_dir%/*}" = "$directory" ] || return 1
+    package_init=$(canonical_absolute_path "$package_dir/__init__.py") || return 1
+    [ -f "$package_init" ] || return 1
+    [ "${package_init%/*}" = "$package_dir" ] || return 1
+    for candidate in \
+        "$directory/gunicorn.py" \
+        "$directory/gunicorn.pyc" \
+        "$directory/gunicorn.so" \
+        "$directory"/gunicorn.*.so \
+        "$package_dir/__init__.pyc" \
+        "$package_dir/__init__.so" \
+        "$package_dir"/__init__.*.so; do
+        if [ -e "$candidate" ] || [ -L "$candidate" ]; then
+            return 1
+        fi
+    done
+    return 0
+}
+
+gunicorn_site_packages_candidate_present() {
+    local directory="$1" candidate
+    for candidate in \
+        "$directory/gunicorn" \
+        "$directory/gunicorn.py" \
+        "$directory/gunicorn.pyc" \
+        "$directory/gunicorn.so" \
+        "$directory"/gunicorn.*.so; do
+        if [ -e "$candidate" ] || [ -L "$candidate" ]; then
+            return 0
+        fi
+    done
+    return 1
+}
+
 # Python-Suchpfade müssen vorhandene, absolute und kanonisch auflösbare
 # Verzeichnisse innerhalb der vertrauten App- oder venv-Bäume sein. Externe
 # Pfade und user-site bleiben ausgeschlossen. Eine Gunicorn-Moduldatei oder ein
 # gleichnamiges Paket in einem App- oder venv-Suchpfad wird abgelehnt. Die
-# Ausnahme ist das eigentliche site-packages der vertrauten venv, in dem das
-# installierte Gunicorn-Paket erwartungsgemäß liegt.
+# Ausnahme ist ausschließlich das vom Interpreter nachgewiesene site-packages
+# der vertrauten venv mit eindeutigem installiertem Gunicorn-Paket.
 pythonpath_entry_allowed() {
     local candidate="$1" process_home="$2"
     local canonical active_app root root_real relative
+    local site_packages_output site_packages_line site_match
     canonical=$(canonical_absolute_path "$candidate") || return 1
     [ -d "$canonical" ] || return 1
     if python_user_site_path "$canonical" "$process_home"; then
@@ -288,6 +369,17 @@ pythonpath_entry_allowed() {
         path_is_within "$canonical" "$root_real" || continue
         relative="${canonical#"$root_real"/}"
         if [[ "$relative" =~ ^lib(64)?/python[0-9]+(\.[0-9]+)?/site-packages$ ]]; then
+            site_packages_output=$(active_venv_site_packages) || return 1
+            [ -n "$site_packages_output" ] || return 1
+            site_match=1
+            while IFS= read -r site_packages_line; do
+                [ -n "$site_packages_line" ] || return 1
+                if [ "$canonical" = "$site_packages_line" ]; then
+                    site_match=0
+                fi
+            done <<< "$site_packages_output"
+            [ "$site_match" -eq 0 ] || return 1
+            gunicorn_site_packages_unambiguous "$canonical" || return 1
             return 0
         fi
         ! gunicorn_module_shadow_present "$canonical"
@@ -670,6 +762,8 @@ check_gunicorn_python_environment() {
     local process_cwd_real='' active_app_dir='' process_home_real='' canonical_entry=''
     local maps_status maps_matches='' maps_line mapped_path=''
     local map_address map_perms map_offset map_dev map_inode
+    local site_packages_output='' site_packages_line=''
+    local site_package_candidates=0
     local -a argv=()
     local -a env_entries=()
     local -a env_gunicorn_args=()
@@ -835,6 +929,29 @@ check_gunicorn_python_environment() {
         [ ! "$resolved" -ef "$expected_python" ]; then
         fail "Laufende Python-Umgebung von Gunicorn-Master $check_pid passt nicht zur konfigurierten VENV_DIR $ACTIVE_VENV_DIR: Python-Interpreter nicht eindeutig als venv/bin/python nachweisbar. Update abgebrochen."
     fi
+
+    # Das eigentliche site-packages steht auch ohne PYTHONPATH automatisch im
+    # Import-Suchpfad. Über alle vom Interpreter gemeldeten vorhandenen Pfade
+    # darf genau ein Gunicorn-Kandidat existieren und dieser muss ein eindeutiges
+    # reguläres Paket sein. Fehlende, doppelte oder konkurrierende Kandidaten
+    # brechen vor Fetch und Restart ab.
+    if ! site_packages_output=$(active_venv_site_packages); then
+        fail "Tatsächliches site-packages des vertrauten Python-Interpreters ist nicht nachweisbar. Update abgebrochen."
+    fi
+    [ -n "$site_packages_output" ] || \
+        fail "Tatsächliches site-packages des vertrauten Python-Interpreters ist leer. Update abgebrochen."
+    while IFS= read -r site_packages_line; do
+        [ -n "$site_packages_line" ] || \
+            fail "Interpreter-Suchpfad enthält eine leere site-packages-Angabe. Update abgebrochen."
+        if gunicorn_site_packages_candidate_present "$site_packages_line"; then
+            site_package_candidates=$((site_package_candidates + 1))
+            if ! gunicorn_site_packages_unambiguous "$site_packages_line"; then
+                fail "Tatsächliches site-packages $site_packages_line enthält kein eindeutiges reguläres Gunicorn-Paket. Update abgebrochen."
+            fi
+        fi
+    done <<< "$site_packages_output"
+    [ "$site_package_candidates" -eq 1 ] || \
+        fail "Gunicorn ist in den tatsächlichen site-packages nicht genau einmal eindeutig nachweisbar. Update abgebrochen."
 
     if ! gunicorn_options_match "${argv[@]:4}"; then
         fail "Gunicorn-Master $check_pid verwendet unzulässige oder mehrdeutige Optionen nach der App."

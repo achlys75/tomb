@@ -254,7 +254,7 @@ The script performs these controlled steps:
    `--threads`, `--worker-class` (`sync` or `gthread`), `--worker-connections`,
    `--backlog`, `--max-requests`, `--max-requests-jitter`, `--timeout`,
    `--graceful-timeout`, `--keep-alive`, `--limit-request-line`,
-   `--limit-request-fields`, `--limit-request-field-size`, `--log-level`, `--pid`,
+   `--limit-request-fields`, `--limit-request-field_size`, `--log-level`, `--pid`,
    `--pythonpath`, `--access-logfile`, and `--error-logfile`, each with exactly
    one value and the ranges defined in the script. Helper scripts, script and
    shebang starts, `--daemon`, `--config`, `--chdir`, unknown options, and extra
@@ -265,12 +265,17 @@ The script performs these controlled steps:
    `PYTHONNOUSERSITE=1`, invalid `PYTHONPATH` or `GUNICORN_CMD_ARGS` values, set
    `PYTHONHOME`, duplicate security-relevant environment keys, user-local package
    paths, a `ps` error status, an empty environment, missing `PATH` or `HOME`, or
-   ambiguous `/proc` data abort before fetch, backup, merge, and restart. The generation is derived from the kernel
-   boot ID and a numeric process start time and detects PID reuse. Identity,
-   environment, and generation are checked before restart, before every
-   readiness request, and again after HTTP 200. After systemd and supervisord
-   restarts, the new PID is checked as well; after HUP, the existing master
-   generation is checked again. `flock` prevents a second concurrent update.
+   ambiguous `/proc` data abort before fetch, backup, merge, and restart.
+   The spelling `--limit-request-field_size` with an underscore between
+   `field` and `size` is intentional and matches the Gunicorn parser.
+   The script accepts only site-packages paths reported by `venv/bin/python`
+   itself. Exactly one regular Gunicorn package without a competing module
+   file must be provable across these paths. The generation is derived from
+   the kernel boot ID and a numeric process start time and detects PID reuse.
+   Identity, environment, and generation are checked before restart, before
+   every readiness request, and again after HTTP 200. After systemd and
+   supervisord restarts, the new PID is checked as well; after HUP, the existing
+   master generation is checked again. `flock` prevents a second concurrent update.
 2. Update remote references and tags with `git fetch`. Resolve a specified
    annotated tag to a commit and verify its membership in the target branch
    before making any further changes.

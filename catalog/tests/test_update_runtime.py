@@ -1,6 +1,7 @@
 import os
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
 
 from django.test import SimpleTestCase
@@ -21,6 +22,9 @@ class UpdateRuntimeRegressionTests(SimpleTestCase):
         'gunicorn_integer_value_match',
         'gunicorn_options_match',
         'parse_gunicorn_cmd_args',
+        'active_venv_site_packages',
+        'gunicorn_site_packages_unambiguous',
+        'gunicorn_site_packages_candidate_present',
         'pythonpath_entry_allowed',
         'validate_pythonpath_list',
         'validate_gunicorn_options',
@@ -346,10 +350,24 @@ fi
         (self.proc / 'sys' / 'kernel' / 'random' / 'boot_id').write_text(
             'boot-test-1\n'
         )
-        for executable in ('python', 'gunicorn'):
-            path = self.venv / 'bin' / executable
-            path.write_text('')
-            path.chmod(0o755)
+        python = self.venv / 'bin' / 'python'
+        python.write_text(
+            '#!/bin/bash\n'
+            'if [ "${1:-}" = \'-I\' ] && [ "${2:-}" = \'-S\' ]; then\n'
+            '    for last_arg in "$@"; do :; done\n'
+            '    printf \'%s/lib/python3.12/site-packages\\n\' "$last_arg"\n'
+            'fi\n'
+            'exit 0\n'
+        )
+        python.chmod(0o755)
+        gunicorn = self.venv / 'bin' / 'gunicorn'
+        gunicorn.write_text('')
+        gunicorn.chmod(0o755)
+        default_package = (
+            self.venv / 'lib' / 'python3.12' / 'site-packages' / 'gunicorn'
+        )
+        default_package.mkdir(parents=True, exist_ok=True)
+        (default_package / '__init__.py').write_text('')
         defaults = {
             'systemd_mainpid': '100\n',
             'systemd_active_status': '0',
@@ -725,7 +743,9 @@ fi
                     'safe_additional_options', 'safe_pythonpath',
                     'safe_gunicorn_cmd_args',
                 ):
-                    site_packages.mkdir(parents=True)
+                    package = site_packages / 'gunicorn'
+                    package.mkdir(parents=True, exist_ok=True)
+                    (package / '__init__.py').write_text('')
                 if name == 'allowed_options':
                     access_dir = self.home / '.local' / 'share' / 'tomb'
                     error_dir = self.home / '.localized' / 'tomb'
@@ -757,12 +777,11 @@ fi
                         '--keep-alive=5',
                         '--limit-request-line', '4094',
                         '--limit-request-fields', '50',
-                        '--limit-request-field-size=8190',
+                        '--limit-request-field_size=8190',
                         '--log-level', 'info',
                         '--pythonpath', f'{self.app_dir},{site_packages}',
                     ]
                 elif name == 'safe_pythonpath':
-                    (site_packages / 'gunicorn').mkdir()
                     environ.append(f'PYTHONPATH={self.app_dir}:{site_packages}')
                 elif name == 'trusted_subdirectory_pythonpath':
                     app_plugins = self.app_dir / 'plugins'
@@ -863,6 +882,9 @@ fi
             'log_level_verbose': lambda: ['--log-level=verbose'],
             'empty_pythonpath': lambda: ['--pythonpath='],
             'too_many_request_fields': lambda: ['--limit-request-fields=1001'],
+            'limit_request_field_size_hyphen': lambda: [
+                '--limit-request-field-size=8190'
+            ],
         }
         for name, options_factory in option_cases.items():
             with self.subTest(kind='argv', name=name):
@@ -988,7 +1010,9 @@ fi
                     (self.case_dir / 'external').mkdir()
                     (self.home / '.localized' / 'python').mkdir(parents=True)
                     (self.app_dir / 'plugins').mkdir()
-                    (self.venv / 'lib' / 'python3.12').mkdir(parents=True)
+                    (self.venv / 'lib' / 'python3.12').mkdir(
+                        parents=True, exist_ok=True
+                    )
                     environ = self._valid_environment()
                     environ.append(f'PYTHONPATH={value_factory()}')
                     self.write_process(100, children=[101])
@@ -1038,6 +1062,114 @@ fi
                     )
                 result = self.run_case('preflight_and_restart')
                 self.assert_aborts_without_fetch_or_restart(result)
+
+    def test_f10_foreign_versioned_site_packages_abort_before_fetch_and_restart(self):
+        self._new_case('f10-foreign-versioned-site-packages')
+        foreign = self.venv / 'lib' / 'python3.99' / 'site-packages'
+        foreign.mkdir(parents=True)
+        marker = self.case_dir / 'foreign-imported'
+        (foreign / 'gunicorn.py').write_text(
+            'from pathlib import Path\n'
+            f'Path({str(marker)!r}).write_text("foreign-shadow")\n'
+            'VALUE = "foreign-shadow"\n'
+        )
+
+        control_environment = os.environ.copy()
+        for key in ('PYTHONHOME', 'PYTHONUSERBASE', 'GUNICORN_CMD_ARGS'):
+            control_environment.pop(key, None)
+        control_environment.update({
+            'PYTHONPATH': str(foreign),
+            'PYTHONNOUSERSITE': '1',
+            'PYTHONDONTWRITEBYTECODE': '1',
+        })
+        control = subprocess.run(
+            [
+                sys.executable,
+                '-s',
+                '-c',
+                'import gunicorn; assert gunicorn.VALUE == "foreign-shadow"',
+            ],
+            env=control_environment,
+            text=True,
+            capture_output=True,
+            timeout=15,
+            check=False,
+        )
+        self.assertEqual(
+            control.returncode,
+            0,
+            msg=f'stdout:\n{control.stdout}\nstderr:\n{control.stderr}',
+        )
+        self.assertTrue(marker.exists())
+        marker.unlink()
+
+        environ = self._valid_environment()
+        environ.append(f'PYTHONPATH={foreign}')
+        self.write_pair(environ=environ)
+        result = self.run_case('preflight_and_restart')
+        self.assert_aborts_without_fetch_or_restart(result)
+        self.assertFalse(marker.exists())
+
+    def test_f10_actual_site_packages_reject_ambiguous_gunicorn(self):
+        for name in (
+            'module_file',
+            'module_file_implicit',
+            'missing_package_implicit',
+            'package_initializer_extension',
+            'external_package_symlink',
+        ):
+            with self.subTest(name=name):
+                self._new_case(f'f10-actual-site-{name}')
+                site_packages = (
+                    self.venv / 'lib' / 'python3.12' / 'site-packages'
+                )
+                package = site_packages / 'gunicorn'
+                package.mkdir(parents=True, exist_ok=True)
+                (package / '__init__.py').write_text('')
+                if name in ('module_file', 'module_file_implicit'):
+                    (site_packages / 'gunicorn.py').write_text('')
+                elif name == 'missing_package_implicit':
+                    (package / '__init__.py').unlink()
+                    package.rmdir()
+                elif name == 'package_initializer_extension':
+                    (
+                        package / '__init__.cpython-312-x86_64-linux-gnu.so'
+                    ).write_text('')
+                else:
+                    external = self.case_dir / 'external-package'
+                    external.mkdir()
+                    (external / '__init__.py').write_text('')
+                    (package / '__init__.py').unlink()
+                    package.rmdir()
+                    package.symlink_to(external, target_is_directory=True)
+                environ = self._valid_environment()
+                if not name.endswith('_implicit'):
+                    environ.append(f'PYTHONPATH={site_packages}')
+                self.write_pair(environ=environ)
+                result = self.run_case('preflight_and_restart')
+                self.assert_aborts_without_fetch_or_restart(result)
+
+    def test_f10_duplicate_canonical_site_paths_are_counted_once(self):
+        self._new_case('f10-duplicate-canonical-site-paths')
+        (self.venv / 'lib64').symlink_to(
+            self.venv / 'lib', target_is_directory=True
+        )
+        python = self.venv / 'bin' / 'python'
+        python.write_text(
+            '#!/bin/bash\n'
+            'for last_arg in "$@"; do :; done\n'
+            'printf \'%s/lib64/python3.12/site-packages\\n\' "$last_arg"\n'
+            'printf \'%s/lib/python3.12/site-packages\\n\' "$last_arg"\n'
+        )
+        python.chmod(0o755)
+        site_packages = (
+            self.venv / 'lib64' / 'python3.12' / 'site-packages'
+        )
+        environ = self._valid_environment()
+        environ.append(f'PYTHONPATH={site_packages}')
+        self.write_pair(environ=environ)
+        result = self.run_case('preflight_and_restart')
+        self.assert_valid_combined_run(result)
 
     def test_f09_known_old_workers_drain_before_strict_readiness(self):
         for case_name in ('worker_transient_readiness', 'worker_old_valid_drain'):
