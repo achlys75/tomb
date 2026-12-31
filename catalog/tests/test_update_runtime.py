@@ -1266,6 +1266,47 @@ fi
         result = self.run_case('preflight_and_restart')
         self.assert_valid_combined_run(result)
 
+    def test_f10_nested_venv_site_packages_and_app_shadows(self):
+        for name in (
+            'lib',
+            'lib64',
+            'app_root',
+            'app_subdirectory',
+            'venv_subdirectory',
+        ):
+            with self.subTest(name=name):
+                self._new_case(f'f10-nested-{name}')
+                nested_venv = self.app_dir / '.venv'
+                self.venv.rename(nested_venv)
+                self.venv = nested_venv
+                environ = self._valid_environment()
+                if name in ('lib', 'lib64'):
+                    if name == 'lib64':
+                        (self.venv / 'lib64').symlink_to(
+                            self.venv / 'lib', target_is_directory=True
+                        )
+                    site_packages = (
+                        self.venv / name / 'python3.12' / 'site-packages'
+                    )
+                    environ.append(f'PYTHONPATH={site_packages}')
+                else:
+                    if name == 'app_root':
+                        shadow_dir = self.app_dir
+                    elif name == 'app_subdirectory':
+                        shadow_dir = self.app_dir / 'plugins'
+                    else:
+                        shadow_dir = self.venv / 'helpers'
+                    shadow_dir.mkdir(exist_ok=True)
+                    (shadow_dir / 'gunicorn.py').write_text('')
+                    environ.append(f'PYTHONPATH={shadow_dir}')
+                self.write_pair(environ=environ)
+                self.write_process(102, environ=environ, children=[])
+                result = self.run_case('preflight_and_restart')
+                if name in ('lib', 'lib64'):
+                    self.assert_valid_combined_run(result)
+                else:
+                    self.assert_aborts_without_fetch_or_restart(result)
+
     def test_f12_automatic_sys_path_shadow_aborts_before_fetch_and_restart(self):
         cases = {
             'zip': 'lib/python312.zip',

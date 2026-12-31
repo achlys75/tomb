@@ -636,10 +636,6 @@ pythonpath_entry_allowed() {
         return 1
     fi
     active_app=$(canonical_absolute_path "${ACTIVE_APP_DIR:-${APP_DIR:-}}") || return 1
-    if path_is_within "$canonical" "$active_app"; then
-        ! gunicorn_module_shadow_present "$canonical"
-        return
-    fi
     for root in "$ACTIVE_VENV_DIR" "${ACTIVATED_VENV_DIR:-}"; do
         [ -n "$root" ] || continue
         root_real=$(canonical_absolute_path "$root") || return 1
@@ -662,6 +658,10 @@ pythonpath_entry_allowed() {
         ! gunicorn_module_shadow_present "$canonical"
         return
     done
+    if path_is_within "$canonical" "$active_app"; then
+        ! gunicorn_module_shadow_present "$canonical"
+        return
+    fi
     return 1
 }
 
