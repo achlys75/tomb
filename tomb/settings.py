@@ -26,6 +26,9 @@ CSRF_TRUSTED_ORIGINS = _csrf_origins.split(',') if _csrf_origins else []
 # Behind a proxy, enable SECURE_PROXY_SSL_HEADER only after verifying that
 # the proxy overwrites X-Forwarded-Proto on every incoming request.
 SECURE_SSL_REDIRECT = os.environ.get('SECURE_SSL_REDIRECT', 'False') == 'True'
+# The local readiness probe must remain reachable over plain HTTP. It exposes
+# only a status value and performs a minimal database query.
+SECURE_REDIRECT_EXEMPT = [r'^readiness/$']
 SESSION_COOKIE_SECURE = os.environ.get('SESSION_COOKIE_SECURE', 'False') == 'True'
 CSRF_COOKIE_SECURE = os.environ.get('CSRF_COOKIE_SECURE', 'False') == 'True'
 SECURE_HSTS_SECONDS = int(os.environ.get('SECURE_HSTS_SECONDS') or 0)

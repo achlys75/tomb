@@ -134,6 +134,7 @@ class DatabaseConstraintTests(TransactionTestCase):
                 borrower_name='Borrower',
                 loan_date=date(2026, 1, 10),
                 return_date=date(2026, 1, 9),
+                status='returned',
             ),
         ]))
 

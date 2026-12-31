@@ -3,9 +3,12 @@ from functools import wraps
 
 from django.conf import settings as django_settings
 from django.core.exceptions import PermissionDenied, ValidationError
-from django.db import transaction
+from django.db import DatabaseError, connection, transaction
 from django.db.models.deletion import ProtectedError
+from django.http import JsonResponse
 from django.shortcuts import render, redirect, get_object_or_404
+from django.views.decorators.http import require_GET
+from django.views.decorators.cache import never_cache
 from django.contrib.auth.decorators import login_required
 from django.contrib import messages
 from django.utils.translation import gettext as _
@@ -132,6 +135,21 @@ def _get_app_version():
 def _get_default_currency(user):
     s = UserSettings.objects.filter(user=user).first()
     return s.default_currency if s else 'EUR'
+
+
+@never_cache
+@require_GET
+def readiness(request):
+    """Report application and database readiness without sensitive details."""
+    try:
+        with connection.cursor() as cursor:
+            cursor.execute('SELECT 1')
+            result = cursor.fetchone()
+        if result != (1,):
+            raise DatabaseError('Unexpected readiness query result')
+    except DatabaseError:
+        return JsonResponse({'status': 'unavailable'}, status=503)
+    return JsonResponse({'status': 'ok'})
 
 
 @login_required

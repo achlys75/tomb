@@ -5,6 +5,7 @@ app_name = 'catalog'
 
 urlpatterns = [
     path('', views.media_list, name='list'),
+    path('readiness/', views.readiness, name='readiness'),
     path('settings/', views.settings, name='settings'),
     path('media/<int:pk>/', views.media_detail, name='detail'),
     path('media/create/', views.media_create, name='create'),

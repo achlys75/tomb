@@ -44,6 +44,44 @@ This hotfix release does not include custom root-genre mappings, fine-grained gl
 
 Acceptance: Update and backup restore succeed on a PostgreSQL test system. Automated tests and German and English browser round trips for media and genres pass. Invalid input causes neither data loss nor a server error.
 
+## 0.1.4: Operations and integrity hardening, in preparation
+
+Version 0.1.4 remains on Django 5.2 like the other 0.1.x releases. The Django
+6.1 upgrade remains planned for 0.2.0. Version 0.1.4 includes these fixes:
+
+- Resolve the annotated target tag after `git fetch` but before backup and
+  working-tree changes, then check out exactly that commit with fast-forward.
+  `flock`, two confirmations, consistent `pg_dump` snapshots with commit
+  metadata, and requirements installation plus `pip check` on every rerun
+  harden updates.
+- Change restore guidance to use a fresh target database, matching
+  `SOURCE_COMMIT`, `ON_ERROR_STOP=1`, `psql --single-transaction`, and `pipefail`.
+- Support systemd user services on Uberspace 8 in installation and updates.
+  Supervisord and PID remain explicit legacy fallbacks only.
+- Provide a readiness endpoint with a database check, HTTPS exemption, and
+  `Cache-Control: no-store` on every response, including HTTP 405.
+- Serialize genre and item hierarchy changes with transaction-scoped PostgreSQL
+  advisory locks in statement triggers. Acquire these locks before row and
+  foreign-key locks so concurrent transactions cause neither deadlocks nor
+  cycles.
+- Prevent contradictory loan states through model validation, a database
+  constraint, and `check_integrity`.
+
+Acceptance: The complete suite, a fresh installation, and upgrades directly
+from 0.1.2 and 0.1.3 pass on Django 5.2 and PostgreSQL 18. Concurrency tests
+finish without deadlocks or cycles. With an advanced `main`, `TARGET_TAG`
+still installs exactly the tag commit. Wrong or
+non-annotated tags and missing fast-forward ancestry leave the installation
+unchanged. Rerunning repairs an interrupted requirements installation. systemd,
+HTTPS redirect, database outage, and readiness are tested for real, including
+`Cache-Control: no-store` on HTTP 405. Backup and restore succeed in a fresh
+database with identical data. German and English browser round trips pass. The
+tag and stable release are created only after successful acceptance and explicit
+approval.
+
+The permissions, reference validation, login protection, item editing, and
+Django topics planned under 0.2.0 remain outside 0.1.4.
+
 ## 0.2.0: Permissions, current Django, and quality assurance
 
 - Introduce permissions for global genres: view, create, change, and delete. Deletion shows the impact on child genres and media assignments beforehand.

@@ -475,6 +475,16 @@ class MediaLoan(models.Model):
                 ),
                 name='loan_return_date_gte_loan_date',
             ),
+            models.CheckConstraint(
+                check=(
+                    models.Q(status='returned', return_date__isnull=False)
+                    | models.Q(
+                        status__in=['out', 'overdue'],
+                        return_date__isnull=True,
+                    )
+                ),
+                name='loan_status_matches_return_date',
+            ),
         ]
 
     def clean(self):
@@ -486,6 +496,14 @@ class MediaLoan(models.Model):
         if self.loan_date and self.return_date and self.return_date < self.loan_date:
             raise ValidationError({
                 'return_date': _('The return date must not be before the loan date.'),
+            })
+        if self.status == 'returned' and self.return_date is None:
+            raise ValidationError({
+                'return_date': _('Returned loans must have a return date.'),
+            })
+        if self.status in ('out', 'overdue') and self.return_date is not None:
+            raise ValidationError({
+                'return_date': _('Active loans cannot have a return date.'),
             })
 
     def save(self, *args, **kwargs):
